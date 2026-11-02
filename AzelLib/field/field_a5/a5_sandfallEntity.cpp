@@ -53,7 +53,7 @@ static void a5SandfallSubtask_Update(sA5SandfallSubtask* p)
 {
     if ((mainGameState.bitField[0x96] & 0x10) == 0)
     {
-        if (isWorldPositionOnScreen(p->m8_pPosition))
+        if (isWorldPositionOnScreenWithDepth(p->m8_pPosition, 0x100000))
         {
             mainGameState.bitField[0x96] |= 0x10;
         }

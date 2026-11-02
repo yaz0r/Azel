@@ -599,7 +599,8 @@ static void a5ScriptCheckUpdate(sA5ScriptCheckTask* pThis)
     static const u32 posAddrs[] = { 0x06089B98, 0x06089BA4, 0x06089BB0, 0x06089BBC };
     for (u32 i = 0; i < 4; i++)
     {
-        if (isWorldPositionOnScreen(gFLD_A5->getSaturnPtr(posAddrs[i])))
+        sVec3_FP position = readSaturnVec3(gFLD_A5->getSaturnPtr(posAddrs[i]));
+        if (isWorldPositionOnScreenWithDepth(&position, 0x100000))
         {
             s32 sndHandle = findSound(0x75);
             if (sndHandle < 0)

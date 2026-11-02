@@ -482,11 +482,12 @@ bool isWorldPositionOnScreen(sVec3_FP* pWorldPos)
     return isPointOnScreen(&viewPos, graphicEngineStatus.m405C.m14_farClipDistance);
 }
 
-// Wrapper taking sSaturnPtr (reads position from Saturn memory)
-bool isWorldPositionOnScreen(sSaturnPtr posEA)
+// 060714f0 (A3), 060790e4 (A5), 0606fabc (A7)
+bool isWorldPositionOnScreenWithDepth(sVec3_FP* pWorldPos, s32 maxDepth)
 {
-    sVec3_FP worldPos = readSaturnVec3(posEA);
-    return isWorldPositionOnScreen(&worldPos);
+    sVec3_FP viewPos;
+    transformAndAddVecByCurrentMatrix(pWorldPos, &viewPos);
+    return isPointOnScreen(&viewPos, maxDepth);
 }
 
 s_RGB8 readSaturnRGB8(const sSaturnPtr& ptr)

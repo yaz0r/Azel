@@ -591,7 +591,7 @@ void triggerSubfieldChange(s32 destSubfield, s16 param);
 p_workArea findGridParentForEntity(sSaturnPtr pData);
 bool isPointOnScreen(sVec3_FP* pViewPos, s32 maxDepth);
 bool isWorldPositionOnScreen(sVec3_FP* pWorldPos);
-bool isWorldPositionOnScreen(sSaturnPtr posEA);
+bool isWorldPositionOnScreenWithDepth(sVec3_FP* pWorldPos, s32 maxDepth);
 
 // Shared random utilities
 s32 signedRandom(s32 range);

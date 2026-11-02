@@ -21,6 +21,7 @@ void s_cutsceneTask2::Init(s_cutsceneTask2* pThis, std::vector<s_scriptData1>* a
     pThis->m4 = argument;
 }
 
+// 06069f38 (A3), 06071b2c (A5), 06068504 (A7)
 s32 s_cutsceneTask2::UpdateSub0()
 {
     m3C = &(*m4)[m38];
@@ -41,7 +42,7 @@ s32 s_cutsceneTask2::UpdateSub0()
     m50[1] = intDivide(m40, m50[1]);
     m50[2] = intDivide(m40, m50[2]);
 
-    m5C = intDivide(m40, fixedPoint(m38 - m34).normalized());
+    m5C = intDivide(m40, fixedPoint(m3C->m38 - m3C->m34).normalized());
 
     m8 = m3C->m4;
     m28 = m3C->m10;
