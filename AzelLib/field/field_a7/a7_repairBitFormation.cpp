@@ -3,7 +3,6 @@
 #include "o_fld_a7.h"
 #include "field/field_a3/o_fld_a3.h"
 #include "field/fieldDragonInput.h"
-#include "field/fieldScriptWaitTask.h"
 #include "audio/soundDriver.h"
 #include "audio/systemSounds.h"
 

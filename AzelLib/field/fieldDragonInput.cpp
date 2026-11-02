@@ -2,7 +2,7 @@
 #include "fieldDragonMovement.h"
 #include "fieldDragonInput.h"
 #include "field/field_a3/o_fld_a3.h"
-#include "field/fieldScriptWaitTask.h"
+#include "field/fieldDialog.h"
 #include "field/fieldVisibilityGrid.h"
 
 fixedPoint interpolateDistance(fixedPoint r11, fixedPoint r12, fixedPoint stack0, fixedPoint r10, s32 r14);
@@ -1466,7 +1466,7 @@ void corridorEntryScript()
 
     if (queueNewFieldScript(gCorridorEntryScriptEA, -1) != 0)
     {
-        createScriptWaitTask(0, &dispatchTutorialMultiChoiceSub2, 0);
+        registerCallbackForDialog(nullptr, (tDialogCallback)dispatchTutorialMultiChoiceSub2, 0);
     }
 }
 
