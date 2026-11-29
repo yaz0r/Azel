@@ -143,3 +143,6 @@ void initDragonParams_A5_open();
 void initDragonParams_A5_corridor();
 void initDragonParams_A5_B();
 
+// 0605f6f0 - debris ground-hit callback, also used as the LCS custom draw function
+void a5DecorDrawCallback(p_workArea pDebrisTask, sVec3_FP* pPosition);
+

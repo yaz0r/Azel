@@ -91,14 +91,15 @@ static void a5WormPassageEntrance_runUnlockTransition(sA5WormPassageEntrance* pT
     params.m4_bounce = fixedPoint((s32)0xFFFFE667);
     params.mC_randomMask = fixedPoint(0x3FFFFF);
 
-    // Position from Saturn data at +0xC (the entity's world position)
-    sVec3_FP pos = readSaturnVec3(data + 0xC);
+    sVec3_FP pos = readSaturnVec3(data);
+    sVec3_FP rot = readSaturnVec3(data + 0xC);
     params.m10_pPosition = &pos;
-    params.m14_pRotation = nullptr;
+    params.m14_pRotation = &rot;
 
     params.m18_velX = 0;
     params.m1C_velY = 0;
     params.m20_velZ = fixedPoint((s32)0xFFFFF800);
+    params.m40_groundHitCallback = &a5DecorDrawCallback;
 
     params.m_pBundle = pBundle;
 

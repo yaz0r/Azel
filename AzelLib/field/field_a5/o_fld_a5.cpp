@@ -359,7 +359,10 @@ void createA5_baldorWormBody(p_workArea parent)
 
 // 0605fdb8 - create environment decor objects for day subfields (0, 7)
 // 0605f6f0
-static void a5DecorDrawCallback() { Unimplemented(); }
+void a5DecorDrawCallback(p_workArea /*pDebrisTask*/, sVec3_FP* /*pPosition*/)
+{
+    Unimplemented();
+}
 
 void createA5_decorObjects_day()
 {

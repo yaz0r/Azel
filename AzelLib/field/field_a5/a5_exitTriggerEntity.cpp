@@ -116,6 +116,7 @@ static void a5ExitTrigger_spawnEffect_06056324(sA5ExitTriggerEntity* pThis)
 
     params.m10_pPosition = &pThis->m14_position;
     params.m14_pRotation = &pThis->m20_rotation;
+    params.m40_groundHitCallback = &a5DecorDrawCallback;
     params.m44_soundEffect = 0x73;
     params.m_pBundle = pBundle;
 
