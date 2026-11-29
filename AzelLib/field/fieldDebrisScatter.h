@@ -2,6 +2,9 @@
 
 struct sModelHierarchy;
 
+// Called once per piece on its first ground contact
+typedef void (*tDebrisGroundHitCallback)(p_workArea pDebrisTask, sVec3_FP* pPosition);
+
 // 0607e252 - creates a cutscene debris scatter task
 // Takes a model hierarchy and scatters its bones outward with physics
 struct sDebrisScatterParams
@@ -10,7 +13,11 @@ struct sDebrisScatterParams
     fixedPoint m4_bounce;       // bounce factor
     fixedPoint m8_spread;       // initial velocity spread
     fixedPoint mC_randomMask;   // random velocity mask
-    sVec3_FP* m10_pPosition;    // origin position
+    union
+    {
+        sVec3_FP* m10_pPosition;    // origin position, when m14_pRotation is set
+        sMatrix4x3* m10_pMatrix;    // origin matrix, when m14_pRotation is nullptr
+    };
     sVec3_FP* m14_pRotation;    // origin rotation (or nullptr)
     fixedPoint m18_velX;        // base velocity X
     fixedPoint m1C_velY;        // base velocity Y
@@ -23,7 +30,7 @@ struct sDebrisScatterParams
     u16 m36_poseOffset;         // pose data offset in file bundle
     fixedPoint m38;     // ground plane Y (bounce height)
     fixedPoint m3C_scale;       // scale (0 or 0x10000 = no scale)
-    fixedPoint m40_param;       // additional param
+    tDebrisGroundHitCallback m40_groundHitCallback;
     u16 m44_soundEffect;        // sound to play on ground hit
     struct s_fileBundle* m_pBundle; // file bundle for model data (C++ only - on Saturn, read from parent task offset 0)
 };
