@@ -307,7 +307,7 @@ void battleHud_drawStatusString(s_battleOverlay_20* pThis)
     vdp1WriteEA.m8_CMDSRCA = vdp1Base + cmdsrca_offset;
     vdp1WriteEA.mA_CMDSIZE = cmdsize;
     vdp1WriteEA.mC_CMDXA = pThis->m16_part1X + 0x50;
-    vdp1WriteEA.mE_CMDYA = -((s16)pThis->m18_part1Y - 0x43);
+    vdp1WriteEA.mE_CMDYA = -(-0x43 - pThis->m18_part1Y);
 
     outputColor[0] = (*colorTable)[0];
     outputColor[1] = (*colorTable)[1];

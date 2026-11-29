@@ -1,5 +1,6 @@
 #include "PDS.h"
 #include "BTL_A3_data.h"
+#include "urchin.h"
 #include "battle/battleManager.h"
 #include "battle/battleOverlay.h"
 #include "battle/battleDragon.h"
@@ -45,7 +46,7 @@ static void PattergoHealerParticleEffect_update(sPattergoHealerEffectTask* pThis
 p_workArea createPattergoHealerParticleEffect(s_workAreaCopy* pParent)
 {
     sPattergoHealerEffectTask* pNewTask = createSubTaskFromFunction<sPattergoHealerEffectTask>(pParent, &PattergoHealerParticleEffect_update);
-    pNewTask->m0_positionPtr = (sVec3_FP*)((u8*)pParent + 8);
+    pNewTask->m0_positionPtr = &((sUrchin*)pParent)->m8;
     return pNewTask;
 }
 
@@ -94,9 +95,9 @@ p_workArea createPattergoMultiParticleEffect(s_workAreaCopy* pParent)
     for (int i = 0; i < pNewTask->m4_count; i++)
     {
         sVec3_FP sStack_5c;
-        sStack_5c.m0_X = ((sVec3_FP*)((u8*)pParent + 8))->m0_X;
-        sStack_5c.m4_Y = ((sVec3_FP*)((u8*)pParent + 8))->m4_Y;
-        sStack_5c.m8_Z = ((sVec3_FP*)((u8*)pParent + 8))->m8_Z;
+        sStack_5c.m0_X = ((sUrchin*)pParent)->m8.m0_X;
+        sStack_5c.m4_Y = ((sUrchin*)pParent)->m8.m4_Y;
+        sStack_5c.m8_Z = ((sUrchin*)pParent)->m8.m8_Z;
 
         sVec3_FP iStack_68;
         iStack_68.m0_X = gBattleManager->m10_battleOverlay->m18_dragon->m8_position.m0_X;
@@ -130,7 +131,7 @@ p_workArea urchinAttack_spawnProjectile(s_workAreaCopy* pParent)
 {
     playSystemSoundEffect(0x69);
     return BaldorAttack_createAttackModel(
-        (sVec3_FP*)((u8*)pParent + 8),
+        &((sUrchin*)pParent)->m8,
         &gBattleManager->m10_battleOverlay->m18_dragon->m8_position,
         g_BTL_A3->getSaturnPtr(0x060a7b90));
 }

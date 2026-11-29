@@ -21,37 +21,6 @@
 void springDampedStep(sVec3_FP* pCurrent, sVec3_FP* pDelta, sVec3_FP* pTarget, s32 pDeltaFactor, s32 pDistanceToTargetFactor, s8 translationOrRotation); // TODO: cleanup
 s32 checkTargetablesForDamage(p_workArea pThis, std::vector<sBattleTargetable>& param2, s16 entriesToParse, s16& param4); // TODO: cleanup
 
-struct sUrchin : public s_workAreaTemplateWithArgWithCopy<sUrchin, sGenericFormationPerTypeData*>
-{
-    sVec3_FP m8;
-    sVec3_FP m14_positionCurrent;
-    sVec3_FP m20_positionTarget;
-    sVec3_FP m2C_positionDelta;
-    sVec3_FP m38_rotationCurrent;
-    sVec3_FP m44_rotationTarget;
-    sVec3_FP m50_rotationDelta;
-    s_3dModel m5C_model;
-    s8 mAC;
-    s8 mAD;
-    s8 mAE;
-    s8 mAF;
-    s8 mB0_flags;
-    s8 mB1;
-    s8 mB2;
-    s16 mB4;
-    s16 mB6_numTargetables;
-    s16 mB8_delay;
-    s16 mBC_damage;
-    std::vector<sBattleTargetable> mC0_targetable;
-    std::vector<sVec3_FP> mC4_position;
-    p_workArea mC8;
-    sGenericFormationPerTypeData* mCC;
-    sSharedFormationState* mD0;
-    p_workArea mD4;
-    p_workArea mD8;
-    //size 0xDC
-};
-
 void initBattleTargetables(p_workArea pThis, s_3dModel* pModel, s16* param3, std::vector<sBattleTargetable>& param4, std::vector<sVec3_FP>& param5); // TODO: cleanup
 
 bool updateUrchinAnimationSequence(sUrchin* pThis, u16 param_2, int param_3, int param_4, int param_5)

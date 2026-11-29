@@ -469,6 +469,7 @@ void sBaldorSubTask0_update1(sBaldorSubTask* pThis)
     }
 }
 
+// BTL_A3::06068d3c
 void sBaldorSubTask0_update(sBaldorSubTask* pThis)
 {
     if (pThis->m84_pTargetable == nullptr)
@@ -489,13 +490,16 @@ void sBaldorSubTask0_update(sBaldorSubTask* pThis)
                 pThis->mA4 = 0x10;
                 pThis->m_UpdateMethod = sBaldorSubTask0_update1;
                 pThis->m_DrawMethod = sBaldorSubTask0_draw1;
+                return;
             }
-            else if (battleEngine_isInputAllowed()
+            if ((battleEngine_isInputAllowed()
                 || (gBattleManager->m10_battleOverlay->m4_battleEngine->m38C_battleMode == m0_shootEnemyWithGun)
                 || (gBattleManager->m10_battleOverlay->m4_battleEngine->m38C_battleMode == m6_dragonMoving)
                 || (gBattleManager->m10_battleOverlay->m4_battleEngine->m38C_battleMode == mB_enemyMovingDragon)
-                || (gBattleManager->m10_battleOverlay->m4_battleEngine->m38C_battleMode == mC_commandMenuOpen)
-                )
+                || (gBattleManager->m10_battleOverlay->m4_battleEngine->m38C_battleMode == mC_commandMenuOpen))
+                && gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m8000
+                && (gBattleManager->m10_battleOverlay->m4_battleEngine->m3A4_prelockMode[0] != 0)
+                && (10 < (u8)pThis->m84_pTargetable->m60))
             {
                 pThis->m_DrawMethod = sBaldorSubTask0_draw;
                 pThis->mA4++;
@@ -503,12 +507,10 @@ void sBaldorSubTask0_update(sBaldorSubTask* pThis)
                 {
                     pThis->mA4 = 0;
                 }
+                return;
             }
         }
-        else
-        {
-            pThis->m_DrawMethod = nullptr;
-        }
+        pThis->m_DrawMethod = nullptr;
     }
     else
     {
