@@ -38,6 +38,9 @@ struct sGenericFormationPerTypeData
     sGenericFormationPerTypeDataSub1C* m20_beamHitCounterData;
     sGenericFormationPerTypeDataSub1C* m24_beamHitAttackData;
     std::array<s8, 4> m28;
+    std::array<s8, 4> m2C;
+    fixedPoint m30_knockbackStrength;
+    fixedPoint m34_knockbackJitter;
     s8 m38;
 };
 

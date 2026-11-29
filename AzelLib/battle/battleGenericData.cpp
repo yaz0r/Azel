@@ -16,6 +16,7 @@ std::vector<sVdp1Quad> BTL_GenericData::m_0x60b0658_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a9120_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60ae454_animatedQuad;
 quadColor BTL_GenericData::m_0x60ad80a_gouraudColors;
+quadColor BTL_GenericData::m_0x60ad4f6_gouraudColors;
 std::vector<std::vector<sVdp1Quad>> BTL_GenericData::m_0x60abef4_animatedQuads;
 
 BTL_GenericData* g_BTL_GenericData = nullptr;
@@ -91,6 +92,11 @@ BTL_GenericData::BTL_GenericData() : sSaturnMemoryFile("BTL_A3.PRG")
         sSaturnPtr colorPtr = getSaturnPtr(0x060ad80a);
         for (int i = 0; i < 4; i++)
             m_0x60ad80a_gouraudColors[i] = readSaturnU16(colorPtr + i * 2);
+    }
+    {
+        sSaturnPtr colorPtr = getSaturnPtr(0x060ad4f6);
+        for (int i = 0; i < 4; i++)
+            m_0x60ad4f6_gouraudColors[i] = readSaturnU16(colorPtr + i * 2);
     }
 
     // TODO: figure out how many there are (at least 9)

@@ -4055,68 +4055,67 @@ static void battleEngine_useBerserkApplyEffect(s_battleEngine* pThis)
     if (berserkType == 0)
     {
         // Direct attack berserk
-        if (!berserkBeginAttack(pThis, 0))
-            return;
-
         // Switch on berserk ID to create specific attack
-        switch (berserkId)
+        if (berserkBeginAttack(pThis, 0))
         {
-        case m91_phantomSlashers:
-            berserk_createPhantomSlashers(pThis, 0);
-            break;
-        case m92_wraithSlashers:
-            berserk_createPhantomSlashers(pThis, 1);
-            break;
-        case m93_onslaught:
-            berserk_createPhantomSlashers(pThis, 2);
-            break;
-        case m97_cleansingWave:
-            berserk_createCleansingWave(pThis);
-            break;
-        case m98_dragonPhoenix:
-            berserk_createDragonPhoenix(pThis);
-            break;
-        case m99_prismLaser:
-            berserk_createLaser(pThis, 1);
-            break;
-        case m9B_plasmaVortex:
-            berserk_createPlasmaVortex(pThis);
-            break;
-        case m9C_lightningStorm:
-            berserk_createLightningStorm(pThis);
-            break;
-        case m9D_plasmaSwarm:
-            berserk_createPlasmaSwarm(pThis);
-            break;
-        case m9E_berserkerRage:
-            berserk_createBerserkerRage(pThis, 0, &pDragon->mFC_hotpoints[2]);
-            break;
-        case m9F_laserStorm:
-            berserk_createLaserStorm(pThis);
-            break;
-        case mA0_chainLaser:
-            berserk_createLaser(pThis, 0);
-            break;
-        case mA2_huntingScythe:
-            berserk_createHuntingScythe(pThis);
-            break;
-        case mA4_energyPrism:
-            berserk_createEnergyPrism(pThis);
-            break;
-        case m95_judgementDay:
-            useItem_applyHealing(pThis, 1);
-            break;
-        case m96_armageddon:
-            useItem_applyHealing(pThis, 2);
-            break;
-        case mA1_holySphere:
-            useItem_applyHealing(pThis, 0);
-            break;
-        default:
-            break;
+            switch (berserkId)
+            {
+            case m91_phantomSlashers:
+                berserk_createPhantomSlashers(pThis, 0);
+                break;
+            case m92_wraithSlashers:
+                berserk_createPhantomSlashers(pThis, 1);
+                break;
+            case m93_onslaught:
+                berserk_createPhantomSlashers(pThis, 2);
+                break;
+            case m97_cleansingWave:
+                berserk_createCleansingWave(pThis);
+                break;
+            case m98_dragonPhoenix:
+                berserk_createDragonPhoenix(pThis);
+                break;
+            case m99_prismLaser:
+                berserk_createLaser(pThis, 1);
+                break;
+            case m9B_plasmaVortex:
+                berserk_createPlasmaVortex(pThis);
+                break;
+            case m9C_lightningStorm:
+                berserk_createLightningStorm(pThis);
+                break;
+            case m9D_plasmaSwarm:
+                berserk_createPlasmaSwarm(pThis);
+                break;
+            case m9E_berserkerRage:
+                berserk_createBerserkerRage(pThis, 0, &pDragon->mFC_hotpoints[2]);
+                break;
+            case m9F_laserStorm:
+                berserk_createLaserStorm(pThis);
+                break;
+            case mA0_chainLaser:
+                berserk_createLaser(pThis, 0);
+                break;
+            case mA2_huntingScythe:
+                berserk_createHuntingScythe(pThis);
+                break;
+            case mA4_energyPrism:
+                berserk_createEnergyPrism(pThis);
+                break;
+            case m95_judgementDay:
+                useItem_applyHealing(pThis, 1);
+                break;
+            case m96_armageddon:
+                useItem_applyHealing(pThis, 2);
+                break;
+            case mA1_holySphere:
+                useItem_applyHealing(pThis, 0);
+                break;
+            default:
+                break;
+            }
         }
 
-        // After attack: check if frame counter reached end
         if (pThis->m384_battleModeDelay != 0x27)
             return;
 
@@ -4538,7 +4537,7 @@ void battleEngine_updateBattleMode_4_useBerserk(s_battleEngine* pThis)
         }
         break;
     case 5:
-        if (pThis->m384_battleModeDelay++ < 10)
+        if (pThis->m384_battleModeDelay++ <= 10)
             break;
         pThis->m394 = 0;
         battleEngine_UpdateSub7Sub1();
@@ -4552,7 +4551,7 @@ void battleEngine_updateBattleMode_4_useBerserk(s_battleEngine* pThis)
         }
         break;
     case 6:
-        if (pThis->m384_battleModeDelay++ < 15)
+        if (pThis->m384_battleModeDelay++ <= 15)
             break;
         pThis->m384_battleModeDelay = 0;
         pThis->m38D_battleSubMode++;
@@ -4569,7 +4568,7 @@ void battleEngine_updateBattleMode_4_useBerserk(s_battleEngine* pThis)
         pThis->m38D_battleSubMode++;
         break;
     case 9:
-        if (pThis->m384_battleModeDelay++ < 4)
+        if (pThis->m384_battleModeDelay++ <= 4)
             break;
         battleEngine_SetBattleMode16();
         break;

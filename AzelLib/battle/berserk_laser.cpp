@@ -299,8 +299,8 @@ static void sLaserBerserkTask_Update(sLaserBerserkTask* pThis)
         // State 0: init
         battleEngine_resetCameraInterpolation();
         pThis->mDE_state++;
-        break;
     }
+    [[fallthrough]];
     case 1:
     {
         // State 1: fire laser at targets, apply damage

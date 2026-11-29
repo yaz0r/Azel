@@ -1,5 +1,6 @@
 #include "PDS.h"
 #include "berserkEffects.h"
+#include "particleEffect.h"
 #include "berserkShared.h"
 #include "battleManager.h"
 #include "battleOverlay.h"
@@ -1625,4 +1626,68 @@ void berserk_createVengeanceOrbsShield(s_battleEngine* pThis)
 
     pNewTask->m5D8_hasCamera = 0;
     pNewTask->m5E0_shouldSetM100 = 1;
+}
+
+struct sParticleCloudTask : public s_workAreaTemplateWithCopy<sParticleCloudTask>
+{
+    npcFileDeleter* m8_fileBundle;
+    const std::vector<sVdp1Quad>* mC_vdp1Quad;
+    s32 m40_spawnInterval;
+    s16 m46_timer;
+    s16 m48_countdown;
+    sVec3_FP* m54_pPosition;
+    s32 m58_size;
+    s32 m64_scale;
+    const quadColor* m80_pGouraudColors;
+    // size 0x84
+};
+
+// BTL_A3::060a34b0
+static void particleCloudTask_update(sParticleCloudTask* pThis)
+{
+    s16 timer = pThis->m46_timer++;
+    if (pThis->m40_spawnInterval < timer)
+    {
+        sVec3_FP position;
+        position[0] = performModulo2(pThis->m58_size, randomNumber()) - (pThis->m58_size >> 1);
+        position[1] = performModulo2(pThis->m58_size, randomNumber()) - (pThis->m58_size >> 1);
+        s32 z = performModulo2(pThis->m58_size, randomNumber());
+        position[0] = (*pThis->m54_pPosition)[0] + position[0];
+        position[1] = (*pThis->m54_pPosition)[1] + position[1];
+        position[2] = (*pThis->m54_pPosition)[2] + (z - (pThis->m58_size >> 1));
+        pThis->m46_timer = 0;
+        createParticleEffect(pThis->m8_fileBundle, pThis->mC_vdp1Quad, &position,
+            &gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta, nullptr,
+            pThis->m64_scale, pThis->m80_pGouraudColors, 0);
+    }
+    if (battleEngine_isPlayerTurnActive() != 1 && pThis->m48_countdown-- < 0)
+    {
+        pThis->getTask()->markFinished();
+    }
+}
+
+// BTL_A3::060a3416
+p_workArea createParticleCloudTask(s_workAreaCopy* pParent, npcFileDeleter* pFileBundle, const std::vector<sVdp1Quad>* pVdp1Quad, sVec3_FP* pPosition, s32 size, s16 spawnInterval, u16 countdown, const quadColor* pGouraudColors)
+{
+    static const sParticleCloudTask::TypedTaskDefinition definition = {
+        nullptr,
+        particleCloudTask_update,
+        nullptr,
+        nullptr,
+    };
+
+    sParticleCloudTask* pNewTask = createSubTaskWithCopy<sParticleCloudTask>(pParent, &definition);
+    if (pNewTask == nullptr)
+        return nullptr;
+
+    pNewTask->m8_fileBundle = pFileBundle;
+    pNewTask->mC_vdp1Quad = pVdp1Quad;
+    pNewTask->m54_pPosition = pPosition;
+    pNewTask->m58_size = size;
+    pNewTask->m40_spawnInterval = (s32)spawnInterval;
+    pNewTask->m46_timer = spawnInterval;
+    pNewTask->m48_countdown = (s16)countdown;
+    pNewTask->m64_scale = 0x10000;
+    pNewTask->m80_pGouraudColors = pGouraudColors;
+    return pNewTask;
 }

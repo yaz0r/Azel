@@ -1,4 +1,5 @@
 #include "PDS.h"
+#include "kernel/vdp1Allocator.h"
 #include "berserkEffects.h"
 #include "berserkShared.h"
 #include "battleManager.h"
@@ -175,6 +176,7 @@ struct sProjectileTrailEntry
 struct sPhantomSlasherProjectileTask : public s_workAreaTemplate<sPhantomSlasherProjectileTask>
 {
     u8* m0_rawModelData;                 // 0x00 -- mA9C file data pointer
+    s_fileBundle* m_fileBundle = nullptr;
     u8 m4_pad[4];                        // 0x04
     sVec3_FP m8_velocity;                // 0x08
     sVec3_FP m14_momentum;               // 0x14
@@ -270,11 +272,13 @@ static void phantomSlasherProjectile_flyToTarget(sPhantomSlasherProjectileTask* 
         // Init main model
         pThis->m0_rawModelData = pEngine->mA9C_berzerkCustomModel;
         u8 level = pParent->m57_level;
-        s_fileBundle* pBundle = (s_fileBundle*)pThis->m0_rawModelData;
+        pThis->m_fileBundle = new s_fileBundle(pThis->m0_rawModelData);
+        pThis->m_fileBundle->setPatchFilePointers(pEngine->mAA0_berzerkCustomTexture->m4_vdp1Memory);
+        s_fileBundle* pBundle = pThis->m_fileBundle;
         s32 initResult = init3DModelRawData(pThis, &pThis->m58_mainModel, 0, pBundle,
             projMainModelIndex[level],
-            (sAnimationData*)((u8*)pBundle + projMainAnimOffset[level]),
-            (sStaticPoseData*)((u8*)pBundle + projMainPoseOffset[level]),
+            pBundle->getAnimation(projMainAnimOffset[level]),
+            pBundle->getStaticPose(projMainPoseOffset[level], pBundle->getModelHierarchy(projMainModelIndex[level])->countNumberOfBones()),
             nullptr, nullptr);
         if (initResult == 0)
         {
@@ -287,8 +291,8 @@ static void phantomSlasherProjectile_flyToTarget(sPhantomSlasherProjectileTask* 
         {
             initResult = init3DModelRawData(pThis, &pThis->mA8_trails[i].m18_model, 0, pBundle,
                 projTrailModelIndex[level],
-                (sAnimationData*)((u8*)pBundle + projTrailAnimOffset[level]),
-                (sStaticPoseData*)((u8*)pBundle + projTrailPoseOffset[level]),
+                pBundle->getAnimation(projTrailAnimOffset[level]),
+                pBundle->getStaticPose(projTrailPoseOffset[level], pBundle->getModelHierarchy(projTrailModelIndex[level])->countNumberOfBones()),
                 nullptr, nullptr);
             if (initResult == 0)
             {
@@ -368,14 +372,14 @@ static void phantomSlasherProjectile_flyToTarget(sPhantomSlasherProjectileTask* 
         s32 totalFrames = 0;
         if (pThis->m58_mainModel.m30_pCurrentAnimation != nullptr)
         {
-            totalFrames = (s32)*(s16*)((u8*)pThis->m58_mainModel.m30_pCurrentAnimation + 4);
+            totalFrames = (s32)pThis->m58_mainModel.m30_pCurrentAnimation->m4_numFrames;
         }
         if (totalFrames <= (s32)(u32)pThis->m1F4_animTimer)
         {
             // Re-init animation and mark projectile as hit (m0_state = 1)
             u8 level = pParent->m57_level;
             initAnimation(&pThis->m58_mainModel,
-                (sAnimationData*)((u8*)pThis->m0_rawModelData + projTrailAnimOffset[level]));
+                pThis->m_fileBundle->getAnimation(projTrailAnimOffset[level]));
             pThis->m1F7_subState++;
             pParent->m0_projectiles[pThis->m1F6_projectileIndex].m0_state = 1;
             return;
@@ -765,6 +769,8 @@ static void sPhantomSlasherProjectileTask_Update(sPhantomSlasherProjectileTask* 
 // BTL_A3::0608272e
 static void sPhantomSlasherProjectileTask_Delete(sPhantomSlasherProjectileTask* pThis)
 {
+    delete pThis->m_fileBundle;
+    pThis->m_fileBundle = nullptr;
     pThis->m1E0_pParent->m0_projectiles[(u32)pThis->m1F6_projectileIndex].m4_active = 0;
 }
 

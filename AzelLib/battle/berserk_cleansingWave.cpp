@@ -1,4 +1,5 @@
 #include "PDS.h"
+#include "kernel/vdp1Allocator.h"
 #include "berserkEffects.h"
 #include "berserkShared.h"
 #include "battleManager.h"
@@ -44,6 +45,7 @@ struct sCleansingWaveTask : public s_workAreaTemplateWithCopy<sCleansingWaveTask
     // 0x00: m0_fileBundle (inherited)
     // 0x04: m4_vd1Allocation (inherited)
     u8* m8_rawModelData;                 // 0x08
+    s_fileBundle* m_fileBundle = nullptr;
     s_3dModel mC_model;                  // 0x0C (Saturn size 0x4C, ends at 0x58)
     u8 m58_pad[4];                       // 0x58
     sVec3_FP m5C_velocity;               // 0x5C
@@ -74,6 +76,9 @@ struct sCleansingWaveTask : public s_workAreaTemplateWithCopy<sCleansingWaveTask
 // BTL_A3::0609b4d0
 static void sCleansingWaveTask_Delete(sCleansingWaveTask* pThis)
 {
+    delete pThis->m_fileBundle;
+    pThis->m_fileBundle = nullptr;
+
     s_battleGrid* pGrid = gBattleManager->m10_battleOverlay->m8_gridTask;
 
     if (pThis->mE8_hasCamera != 0)
@@ -282,11 +287,13 @@ static void sCleansingWaveTask_Update(sCleansingWaveTask* pThis)
 
         // Init model from mA9C file data
         pThis->m8_rawModelData = pEngine->mA9C_berzerkCustomModel;
-        s_fileBundle* pBundle = (s_fileBundle*)pThis->m8_rawModelData;
-        u32 poseFileOffset = pBundle->getRawFileOffset(0x4C);
+        pThis->m_fileBundle = new s_fileBundle(pThis->m8_rawModelData);
+        pThis->m_fileBundle->setPatchFilePointers(pEngine->mAA0_berzerkCustomTexture->m4_vdp1Memory);
+        pThis->m0_fileBundle = pThis->m_fileBundle;
+        s_fileBundle* pBundle = pThis->m_fileBundle;
         s32 initResult = init3DModelRawData(pThis, &pThis->mC_model, 0, pBundle, 4,
             pBundle->getAnimation(0x50),
-            pBundle->getStaticPose(poseFileOffset, pBundle->getModelHierarchy(4)->countNumberOfBones()),
+            pBundle->getStaticPose(0x4C, pBundle->getModelHierarchy(4)->countNumberOfBones()),
             nullptr, nullptr);
         if (initResult == 0)
         {
