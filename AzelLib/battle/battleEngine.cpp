@@ -2886,7 +2886,7 @@ void battleEngine_updateBattleMode_8_playAttackCamera(s_battleEngine* pThis)
         }
         return;
     case 1:
-        if (++pThis->m384_battleModeDelay > 4)
+        if (4 < pThis->m384_battleModeDelay++)
         {
             pThis->m384_battleModeDelay = 0;
             gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m2000 = 1;
@@ -2901,7 +2901,7 @@ void battleEngine_updateBattleMode_8_playAttackCamera(s_battleEngine* pThis)
         }
         break;
     case 3:
-        if (++pThis->m384_battleModeDelay > 0xF)
+        if (0xF < pThis->m384_battleModeDelay++)
         {
             pThis->m384_battleModeDelay = 0;
             pThis->m38D_battleSubMode++;
@@ -2909,7 +2909,7 @@ void battleEngine_updateBattleMode_8_playAttackCamera(s_battleEngine* pThis)
         }
         break;
     case 4:
-        if (++pThis->m384_battleModeDelay > 0xF)
+        if (0xF < pThis->m384_battleModeDelay++)
         {
             pThis->m384_battleModeDelay = 0;
             pThis->m38D_battleSubMode++;
@@ -3062,7 +3062,7 @@ void battleEngine_updateBattleMode_7(s_battleEngine* pThis)
         break;
     case 1:
         battleEngine_updateBattleMode_7_sub0();
-        if (++pThis->m384_battleModeDelay > 4)
+        if (4 < pThis->m384_battleModeDelay++)
         {
             pThis->m384_battleModeDelay = 0;
             gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m2000 = 1;
@@ -3079,7 +3079,7 @@ void battleEngine_updateBattleMode_7(s_battleEngine* pThis)
         break;
     case 3:
         battleEngine_updateBattleMode_7_sub0();
-        if (++pThis->m384_battleModeDelay > 0xf)
+        if (0xF < pThis->m384_battleModeDelay++)
         {
             pThis->m384_battleModeDelay = 0;
             gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m2000000 = 1;
@@ -3088,7 +3088,7 @@ void battleEngine_updateBattleMode_7(s_battleEngine* pThis)
         }
         break;
     case 4:
-        if (++pThis->m384_battleModeDelay > 0xf)
+        if (0xF < pThis->m384_battleModeDelay++)
         {
             pThis->m384_battleModeDelay = 0;
             pThis->m38D_battleSubMode++;
