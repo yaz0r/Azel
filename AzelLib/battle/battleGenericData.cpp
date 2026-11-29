@@ -10,6 +10,8 @@ sLaserData BTL_GenericData::mBoltLaserData0;
 sLaserData BTL_GenericData::mBoltLaserData1;
 sLaserData BTL_GenericData::mBoltLaserData2;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a7848_animatedQuad;
+std::vector<sVdp1Quad> BTL_GenericData::m_0x60ae588_animatedQuad;
+std::vector<sVdp1Quad> BTL_GenericData::m_0x60ad120_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a8b0c_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a8c24_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a8fb4_animatedQuad;
@@ -85,6 +87,8 @@ BTL_GenericData::BTL_GenericData() : sSaturnMemoryFile("BTL_A3.PRG")
     parseLaserData(mBoltLaserData2, getSaturnPtr(0x060acbbc));
 
     m_0x60a7848_animatedQuad = initVdp1Quad(getSaturnPtr(0x60a7848));
+    m_0x60ae588_animatedQuad = initVdp1Quad(getSaturnPtr(0x60ae588));
+    m_0x60ad120_animatedQuad = initVdp1Quad(getSaturnPtr(0x60ad120));
     m_0x60a8b0c_animatedQuad = initVdp1Quad(getSaturnPtr(0x60a8b0c));
     m_0x60a8c24_animatedQuad = initVdp1Quad(getSaturnPtr(0x60a8c24));
     m_0x60a8fb4_animatedQuad = initVdp1Quad(getSaturnPtr(0x60a8fb4));

@@ -45,3 +45,5 @@ void berserk_createVengeanceOrbsShield(s_battleEngine* pThis);
 
 // BTL_A3::06096f8c - Astral Phantoms shield visual
 void berserk_createAstralPhantomsShield(s_battleEngine* pThis);
+p_workArea useItem_applyHealing(s_battleEngine* pThis, u8 kind);
+p_workArea sGunShotTask_UpdateSub3(p_workArea pParent, struct npcFileDeleter* pBundle, const std::vector<struct sVdp1Quad>* pQuad, sVec3_FP* pPosition, s32 radius, s16 interval, s16 duration);

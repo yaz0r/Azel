@@ -22,6 +22,9 @@
 #include "kernel/animation.h"
 #include "menu_dragonMorph.h"
 #include "kernel/fileBundle.h"
+#include "kernel/vdp1AnimatedQuad.h"
+#include "kernel/vdp1Allocator.h"
+#include "kernel/graphicalObject.h"
 
 //=============================================================================
 // Shared helpers used by all berserk effect files
@@ -308,10 +311,216 @@ void initPerQuadrantCameraAltitude(s32* pOut)
     }
 }
 
-// BTL_A3::06096048 - particle effect for certain berserks (0x95, 0x96, 0xA1)
-void FUN_06096048(s_battleEngine* pThis)
+struct sParticleEmitterTask : public s_workAreaTemplate<sParticleEmitterTask>
 {
-    Unimplemented();
+    npcFileDeleter* m8_bundle;
+    const std::vector<sVdp1Quad>* mC_quad;
+    sVec3_FP m10_position;
+    s32 m40_interval;
+    s16 m46_counter;
+    s16 m48_duration;
+    s32 m58_radius;
+    s32 m64_scale;
+    // size 0x80
+};
+
+// BTL_A3::060716bc
+static void sParticleEmitterTask_Update(sParticleEmitterTask* pThis)
+{
+    pThis->m46_counter++;
+    if (pThis->m40_interval < pThis->m46_counter)
+    {
+        sVec3_FP rotation;
+        rotation.m0_X = (s32)randomNumber();
+        rotation.m4_Y = (s32)randomNumber();
+        rotation.m8_Z = (s32)randomNumber();
+        sVec3_FP offset(0, 0, pThis->m58_radius);
+        sVec3_FP transformed;
+        pushCurrentMatrix();
+        translateCurrentMatrix(&pThis->m10_position);
+        rotateCurrentMatrixYXZ(&rotation);
+        transformAndAddVecByCurrentMatrix(&offset, &transformed);
+        transformAndAddVec(transformed, offset, cameraProperties2.m28[0]);
+        popMatrix();
+        pThis->m46_counter = 0;
+        createParticleEffect(pThis->m8_bundle, pThis->mC_quad, &offset, &gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta, nullptr, pThis->m64_scale, nullptr, 0);
+    }
+    s16 duration = pThis->m48_duration;
+    pThis->m48_duration = duration - 1;
+    if (duration < 0)
+    {
+        pThis->getTask()->markFinished();
+    }
+}
+
+// BTL_A3::0607165c
+p_workArea sGunShotTask_UpdateSub3(p_workArea pParent, npcFileDeleter* pBundle, const std::vector<sVdp1Quad>* pQuad, sVec3_FP* pPosition, s32 radius, s16 interval, s16 duration)
+{
+    sParticleEmitterTask* pNewTask = createSubTaskFromFunction<sParticleEmitterTask>(pParent, &sParticleEmitterTask_Update);
+    if (pNewTask == nullptr)
+    {
+        return nullptr;
+    }
+    pNewTask->m8_bundle = pBundle;
+    pNewTask->mC_quad = pQuad;
+    pNewTask->m10_position = *pPosition;
+    pNewTask->m58_radius = radius;
+    pNewTask->m40_interval = interval;
+    pNewTask->m46_counter = interval;
+    pNewTask->m48_duration = duration;
+    pNewTask->m64_scale = 0x10000;
+    return pNewTask;
+}
+
+struct sSparkParticle
+{
+    sAnimatedQuad m0_quad;
+    sVec3_FP m8_startPoint;
+    sVec3_FP m14_endPoint;
+    sVec3_FP m20_startTangent;
+    sVec3_FP m2C_endTangent;
+    s32 m38_t;
+    s32 m3C_tStep;
+    sVec3_FP m40_position;
+    s16 m4C_phase;
+    u16 m4E_delay;
+    s32 m50_visible;
+    s32 m54_rotationSpeed;
+    s32 m58_rotation;
+    // size 0x5C
+};
+
+struct sSparkParticlesTask : public s_workAreaTemplateWithCopy<sSparkParticlesTask>
+{
+    u16 m8_frame;
+    std::array<sSparkParticle, 0x46> mC_particles;
+    // size 0x1934
+};
+
+// BTL_A3::0609e570
+static void hermiteInterpolate(sVec3_FP* p0, sVec3_FP* t0, sVec3_FP* p1, sVec3_FP* t1, sVec3_FP* pOut, fixedPoint t)
+{
+    fixedPoint t2 = MTH_Mul(t, t);
+    fixedPoint t3 = MTH_Mul_5_6(t, t, t);
+    for (int i = 0; i < 3; i++)
+    {
+        fixedPoint a = MTH_Mul((*t1)[i] + ((MTH_Mul(0x20000, (*p0)[i]) + (*t0)[i]) - MTH_Mul(0x20000, (*p1)[i])), t3);
+        fixedPoint b = MTH_Mul((MTH_Mul(0x30000, (*p1)[i]) + (-MTH_Mul(0x20000, (*t0)[i]) - MTH_Mul(0x30000, (*p0)[i]))) - (*t1)[i], t2);
+        fixedPoint c = MTH_Mul((*t0)[i], t);
+        (*pOut)[i] = c + b + a + (*p0)[i];
+    }
+}
+
+// BTL_A3::06096272
+static void sparkParticle_init(sSparkParticle* pThis)
+{
+    pThis->m8_startPoint = randomSphericalOffset(0x6000);
+    pThis->m8_startPoint.m8_Z -= 0x5000;
+    pThis->m50_visible = 1;
+    pThis->m38_t = 0;
+    pThis->m3C_tStep = 0xA3D;
+    pThis->m14_endPoint.m0_X = MTH_Mul(0x5999, pThis->m8_startPoint.m0_X);
+    pThis->m14_endPoint.m4_Y = MTH_Mul(0x5999, pThis->m8_startPoint.m4_Y);
+    pThis->m14_endPoint.m8_Z += MTH_Mul(randomNumber() >> 16, 0x16000) + 0x3000;
+    pThis->m20_startTangent = sVec3_FP(0, 0, 0x1000);
+    pThis->m2C_endTangent = sVec3_FP(0, 0, 0);
+    pThis->m4C_phase = 0;
+    pThis->m58_rotation = 0;
+    pThis->m54_rotationSpeed = MTH_Mul(randomNumber() >> 16, 0xCCCCCC) - 0x666666;
+}
+
+// BTL_A3::060963a2
+static void sparkParticle_update(sSparkParticle* pThis)
+{
+    if (pThis->m4C_phase == 0)
+    {
+        if (pThis->m38_t > 0xFFFF)
+        {
+            pThis->m8_startPoint = pThis->m14_endPoint;
+            pThis->m20_startTangent = pThis->m2C_endTangent;
+            pThis->m14_endPoint = sVec3_FP(0, 0, 0);
+            pThis->m2C_endTangent = sVec3_FP(0, 0, -0x1000);
+            pThis->m38_t = 0;
+            pThis->m4C_phase = 1;
+        }
+    }
+    else if ((pThis->m4C_phase == 1) && (pThis->m38_t > 0xFFFF))
+    {
+        pThis->m50_visible = 0;
+    }
+    s32 step = pThis->m3C_tStep;
+    pThis->m3C_tStep = step + 0x266;
+    pThis->m38_t += step + 0x266;
+    pThis->m58_rotation += pThis->m54_rotationSpeed;
+    sGunShotTask_UpdateSub4(&pThis->m0_quad);
+    hermiteInterpolate(&pThis->m8_startPoint, &pThis->m20_startTangent, &pThis->m14_endPoint, &pThis->m2C_endTangent, &pThis->m40_position, pThis->m38_t);
+}
+
+// BTL_A3::06096486
+static void sparkParticle_draw(sSparkParticle* pThis)
+{
+    if (pThis->m50_visible != 0)
+    {
+        s_battleDragon* pDragon = gBattleManager->m10_battleOverlay->m18_dragon;
+        sVec3_FP rotation;
+        rotation.m0_X = pDragon->m14_rotation.m0_X;
+        rotation.m4_Y = pDragon->m14_rotation.m4_Y + 0x8000000;
+        rotation.m8_Z = pThis->m58_rotation;
+        pushCurrentMatrix();
+        translateCurrentMatrix(&pDragon->mFC_hotpoints[2]);
+        rotateCurrentMatrixYXZ(&rotation);
+        vdp1DrawQuadScaled(&pThis->m0_quad, &pThis->m40_position, 0xCCC);
+        popMatrix();
+    }
+}
+
+// BTL_A3::0609610e
+static void sSparkParticlesTask_Update(sSparkParticlesTask* pThis)
+{
+    pThis->m8_frame++;
+    for (int i = 0; i < 0x46; i++)
+    {
+        if (pThis->mC_particles[i].m4E_delay <= pThis->m8_frame)
+        {
+            sparkParticle_update(&pThis->mC_particles[i]);
+        }
+    }
+    if (pThis->m8_frame > 0x1D)
+    {
+        pThis->getTask()->markFinished();
+    }
+}
+
+// BTL_A3::06096234
+static void sSparkParticlesTask_Draw(sSparkParticlesTask* pThis)
+{
+    for (int i = 0; i < 0x46; i++)
+    {
+        sparkParticle_draw(&pThis->mC_particles[i]);
+    }
+}
+
+// BTL_A3::06096048
+void createSparkParticlesEffect(s_battleEngine* pThis)
+{
+    static const sSparkParticlesTask::TypedTaskDefinition definition = {
+        nullptr,
+        &sSparkParticlesTask_Update,
+        &sSparkParticlesTask_Draw,
+        nullptr,
+    };
+
+    u16 vdp1Memory = dramAllocatorEnd[0].mC_fileBundle->m4_vd1Allocation->m4_vdp1Memory;
+    sSparkParticlesTask* pNewTask = createSubTaskWithCopy<sSparkParticlesTask>(pThis, &definition);
+    if (pNewTask != nullptr)
+    {
+        for (int i = 0; i < 0x46; i++)
+        {
+            particleInitSub(&pNewTask->mC_particles[i].m0_quad, vdp1Memory, &BTL_GenericData::m_0x60ae588_animatedQuad);
+            pNewTask->mC_particles[i].m4E_delay = MTH_Mul(randomNumber() >> 16, 0xF);
+            sparkParticle_init(&pNewTask->mC_particles[i]);
+        }
+    }
 }
 
 //=============================================================================

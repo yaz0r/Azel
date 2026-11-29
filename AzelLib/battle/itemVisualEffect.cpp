@@ -130,7 +130,7 @@ static void sItemVisualEffectTask_Update(sItemVisualEffectTask* pThis)
 }
 
 // BTL_A3::0605f6ec
-p_workArea createItemVisualEffect(npcFileDeleter* pFileBundle, u8 effectIndex, sVec3_FP* pPosition1, sVec3_FP* pPosition2, u8 param5, u8 param6)
+p_workArea createItemVisualEffect(s_workAreaCopy* pFileBundle, u8 effectIndex, sVec3_FP* pPosition1, sVec3_FP* pPosition2, u8 param5, u8 param6)
 {
     s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
 

@@ -45,8 +45,7 @@ void BattleEnd_deleteSub0();
 void battleEngine_updateQuadrantFromAngle(s_battleEngine* pThis, fixedPoint uParm2, s32 r6);
 s32 createBattleCommandMenuSub2(s32 param1);
 
-// BTL_A3::06096048 - particle effect for certain berserks (laser storm, etc.)
-void FUN_06096048(s_battleEngine* pThis);
+void createSparkParticlesEffect(s_battleEngine* pThis);
 
 struct sBattleCinematicBars : public s_workAreaTemplate<sBattleCinematicBars>
 {
@@ -3563,66 +3562,6 @@ static void createStatusCureVisualEffect(s_battleEngine* pEngine, u8 effectId)
     refreshBattleGaugeAfterHeal();
 }
 
-// BTL_A3::0607f7e4
-struct sBlastChipEffectTask : public s_workAreaTemplateWithCopy<sBlastChipEffectTask>
-{
-    s16 m2C_frameCounter;
-    s16 m34_state;
-    // size 0x44
-};
-
-// BTL_A3::0607fe8c (simplified - full particle/light animation stubbed)
-static void sBlastChipEffectTask_Update(sBlastChipEffectTask* pThis)
-{
-    pThis->m2C_frameCounter++;
-
-    // Original has complex state machine (states 0,1,2) with particle animation
-    // State 2 sets m100 when the effect finishes
-    if (pThis->m2C_frameCounter >= 0x3C)
-    {
-        gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m100_attackAnimationFinished = 1;
-        pThis->getTask()->markFinished();
-    }
-}
-
-// BTL_A3::0607f7e4
-static p_workArea useItem_applyHealing(s_battleEngine* pThis, u8 healType)
-{
-    static const sBlastChipEffectTask::TypedTaskDefinition definition = {
-        nullptr,
-        &sBlastChipEffectTask_Update,
-        nullptr,
-        nullptr,
-    };
-
-    sBlastChipEffectTask* pNewTask = createSubTaskWithCopy<sBlastChipEffectTask>(pThis, &definition);
-    if (pNewTask == nullptr)
-    {
-        return nullptr;
-    }
-
-    pNewTask->m2C_frameCounter = 0;
-    pNewTask->m34_state = 0;
-
-    gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m20000 = 1;
-
-    // TODO: full particle array allocation, position randomization, lighting setup
-    // Original allocates particle arrays, randomizes positions using sin/cos, and sets up
-    // battleGrid light interpolation. The task update animates particles toward the target.
-
-    sVec3_FP lightColor;
-    battleResultScreen_updateSub0(0x1F, -0x1F, -0x1F, &lightColor);
-    battleGrid_setupLightInterpolation(10,
-        gBattleManager->m10_battleOverlay->m8_gridTask->m1CC_lightColor, lightColor);
-
-    sVec3_FP lightFalloff;
-    battleResultScreen_updateSub0(0x08, 0x08, 0x0A, &lightFalloff);
-    battleGrid_setupLightInterpolation2(10,
-        gBattleManager->m10_battleOverlay->m8_gridTask->m1E4_lightFalloff0, lightFalloff);
-
-    return pNewTask;
-}
-
 // BTL_A3::0606556e
 static void useItem_applyStatusEffect(s16 itemId)
 {
@@ -4500,7 +4439,7 @@ void battleEngine_updateBattleMode_4_useBerserk(s_battleEngine* pThis)
                 dragonFieldTaskDrawSub1Sub1(local_24.m0_X, local_24.m4_Y, local_24.m8_Z, 0x7000);
                 s16 selectedBerserk = pThis->m3A2_selectedBerserk;
                 if (selectedBerserk == 0x95 || selectedBerserk == 0x96 || selectedBerserk == 0xA1) {
-                    FUN_06096048(pThis);
+                    createSparkParticlesEffect(pThis);
                 }
                 pThis->m384_battleModeDelay = 0;
                 pThis->m38D_battleSubMode++;

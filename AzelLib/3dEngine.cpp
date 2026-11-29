@@ -63,6 +63,12 @@ void pushProjectionStack()
     //addSlaveCommand(0, 0, 0, MenuEnTaskInitSub1Sub1_Slave);
 }
 
+// 0601e200
+void setupPointLight(fixedPoint x, fixedPoint y, fixedPoint z, s32 radius)
+{
+    Unimplemented();
+}
+
 // 0601e1c8
 void dragonFieldTaskDrawSub3Sub1()
 {

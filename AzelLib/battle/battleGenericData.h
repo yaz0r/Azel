@@ -38,6 +38,8 @@ struct BTL_GenericData : public sSaturnMemoryFile
     static void parseLaserData(sLaserData& out, sSaturnPtr ea);
 
     static std::vector<sVdp1Quad> m_0x60a7848_animatedQuad;
+    static std::vector<sVdp1Quad> m_0x60ae588_animatedQuad;
+    static std::vector<sVdp1Quad> m_0x60ad120_animatedQuad;
     static std::vector<sVdp1Quad> m_0x60a8b0c_animatedQuad;
     static std::vector<sVdp1Quad> m_0x60a8c24_animatedQuad;
     static std::vector<sVdp1Quad> m_0x60a8fb4_animatedQuad;

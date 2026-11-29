@@ -1,6 +1,7 @@
 #include "PDS.h"
 #include "kernel/vdp1Allocator.h"
 #include "berserkEffects.h"
+#include "BTL_A3/BTL_A3_UrchinFormation.h"
 #include "berserkShared.h"
 #include "battleManager.h"
 #include "battleOverlay.h"
@@ -22,12 +23,7 @@
 #include "kernel/animation.h"
 #include "kernel/fileBundle.h"
 
-// FIXME audit findings:
-// 1. [CRITICAL] Update state 2: phantomSlasher_getBaseDamage uses constant 0x50, should use pThis->mCA_speed
-// 2. [CRITICAL] Init: "invalid first enemy + overlay camera" path doesn't set mD8_cameraQuadrant
-//    (should be (dragonCurrentQuadrant + MTH_Mul(rnd>>16, 3) + 3) & 3)
-// 3. [MEDIUM] Draw: missing dragonFieldTaskDrawSub3Sub1() call after lighting restore (projection stack imbalance)
-// 4. [LOW] Update state 2: missing debug print block
+// FIXME: Update state 2: missing debug print block
 
 //=============================================================================
 // Cleansing Wave
@@ -144,11 +140,7 @@ static void sCleansingWaveTask_Draw(sCleansingWaveTask* pThis)
                 (u32)fpToColorByte(pGrid->m208_lightFalloff2.m4_Y) << 8 |
                 (u32)fpToColorByte(pGrid->m208_lightFalloff2.m0_X);
             generateLightFalloffMap(falloff0RGB, falloff1RGB, falloff2RGB);
-
-            // 0601e1c8: dragonFieldTaskDrawSub3Sub1 -- popProjectionStack + Saturn VDP sync
-            // The push/pop projection stack manages the Saturn rendering pipeline state.
-            // In the bgfx reimplementation, this is handled differently.
-            // TODO: implement popProjectionStack when the projection stack system is complete
+            dragonFieldTaskDrawSub3Sub1();
         }
     }
 
@@ -421,16 +413,13 @@ state0_1_shared:
                     applyDamageToEnnemy(enemy->m4_targetable, damage,
                         &pThis->mCC_targets[i].m4_position, 3, dir, fixedPoint(0x2000));
 
-                    berserk_createHitFlashFade(pThis, 0, 0xC210, 0xCA97, 5, 0xCA97, 0xC210, 5);
+                    urchinFormation_createFadeTask(pThis, 0xC210, 0xCA97, 5, 0xCA97, 0xC210, 5);
 
-                    randomNumber(); // consumed
-                    MTH_Mul(randomNumber() >> 16, fixedPoint(0x1C71C72)); // consumed
-                    return; // return after first hit per frame
+                    pThis->m98_rotation[2] = MTH_Mul(randomNumber() >> 16, fixedPoint(0x1C71C72)) + 0x71C71C;
                 }
             }
         }
 
-        // No target hit this frame -- advance counter
         pThis->mD0_frameCounter++;
         pGrid->m64_cameraRotationTarget.m8_Z = pThis->m98_rotation[2];
 
@@ -619,8 +608,8 @@ void berserk_createCleansingWave(s_battleEngine* pThis)
         }
         else
         {
-            u32 rnd = randomNumber();
-            MTH_Mul(rnd >> 16, fixedPoint(3)); // random quadrant offset (result not stored -- matches Ghidra)
+            s8 quadrant = pThis->m22C_dragonCurrentQuadrant;
+            pNewTask->mD8_cameraQuadrant = (quadrant + MTH_Mul(randomNumber() >> 16, fixedPoint(3)) + 3) & 3;
         }
     }
     else

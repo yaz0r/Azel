@@ -23,6 +23,7 @@
 #include "BTL_A3/BTL_A3_map6.h"
 #include "kernel/vdp1Allocator.h"
 #include "kernel/fileBundle.h"
+#include "kernel/vdp1AnimatedQuad.h"
 #include "3dModels.h"
 #include "battleDebug.h"
 
@@ -121,7 +122,7 @@ struct sDragonPhoenixTask : public s_workAreaTemplateWithCopy<sDragonPhoenixTask
     s32 mB14_rotation;                  // 0xB14
     s32 mB18_rotationAngle;             // 0xB18
     sPhoenixParticle mB1C_particles[8]; // 0xB1C (8 x 0x18 = 0xC0)
-    s32 mBDC_secondaryTask;             // 0xBDC
+    p_workArea mBDC_secondaryTask;      // 0xBDC
     // size 0xBE0
 
     s_fileBundle* m_fileBundle;
@@ -503,21 +504,112 @@ static void dragonPhoenix_computeRandomTargetPos(s8 quadrant, sVec3_FP* pOut)
         break;
     }
 
-    // Clamp Y to camera max altitude
     sBattleOverlayTask_C* pTargetSystem = gBattleManager->m10_battleOverlay->mC_targetSystem;
-    if (pTargetSystem->m204_cameraMaxAltitude < (s32)(pEngine->mC_battleCenter.m4_Y + camOffset.m4_Y))
+    if (pTargetSystem->m200_cameraMinAltitude < (s32)(pEngine->mC_battleCenter.m4_Y + camOffset.m4_Y))
     {
-        camOffset.m4_Y = (pTargetSystem->m204_cameraMaxAltitude - (s32)pEngine->mC_battleCenter.m4_Y) - 0x5000;
+        camOffset.m4_Y = (pTargetSystem->m200_cameraMinAltitude - (s32)pEngine->mC_battleCenter.m4_Y) - 0x5000;
     }
 
     *pOut = camOffset;
 }
 
-// 0608a700 - create wing fire particle sub-task (0x60C WithCopy, 0x23 particles)
-static p_workArea dragonPhoenix_createFireSubTask(sDragonPhoenixTask* pThis)
+struct sPhoenixFireParticle
 {
-    Unimplemented(); // TODO: implement wing fire subtask creation
-    return nullptr;
+    sVec3_FP m0_acceleration;
+    sVec3_FP mC_velocity;
+    sVec3_FP m18_position;
+    // size 0x24
+};
+
+struct sPhoenixFireTask : public s_workAreaTemplateWithCopy<sPhoenixFireTask>
+{
+    std::array<sPhoenixFireParticle, 0x23> m8_particles;
+    std::array<sAnimatedQuad, 0x23> m4F4_quads;
+    // size 0x60C
+};
+
+// 0608a84c
+static void sPhoenixFireTask_Update(sPhoenixFireTask* pThis)
+{
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    for (int i = 0; i < 0x23; i++)
+    {
+        sPhoenixFireParticle& particle = pThis->m8_particles[i];
+        particle.m0_acceleration.m4_Y += 0x28;
+        particle.m18_position += pEngine->m1A0_battleAutoScrollDelta;
+        particle.mC_velocity += particle.m0_acceleration;
+        sVec3_FP drag;
+        drag.m0_X = MTH_Mul(particle.mC_velocity.m0_X, 0);
+        drag.m4_Y = MTH_Mul(particle.mC_velocity.m4_Y, 0);
+        drag.m8_Z = MTH_Mul(particle.mC_velocity.m8_Z, 0);
+        particle.mC_velocity -= drag;
+        particle.m18_position += particle.mC_velocity;
+        particle.m0_acceleration = sVec3_FP(0, 0, 0);
+        sGunShotTask_UpdateSub4(&pThis->m4F4_quads[i]);
+    }
+}
+
+// 0608aa14
+static void sPhoenixFireTask_Draw(sPhoenixFireTask* pThis)
+{
+    sBattleOverlayTask_C* pTargetSystem = gBattleManager->m10_battleOverlay->mC_targetSystem;
+    for (int i = 0; i < 0x23; i++)
+    {
+        sVec3_FP cameraOffset;
+        transformAndAddVec(sVec3_FP(0, 0, -1), cameraOffset, cameraProperties2.m28[0]);
+
+        sPhoenixFireParticle& particle = pThis->m8_particles[i];
+        sVec3_FP wrapped;
+        wrapped.m0_X = (((s32)particle.m18_position.m0_X - (s32)cameraOffset.m0_X) & 0x1FFFF) + (s32)cameraOffset.m0_X - 0xFFFF;
+        wrapped.m4_Y = (((s32)particle.m18_position.m4_Y - (s32)cameraOffset.m4_Y) & 0x3FFFF) + (s32)cameraOffset.m4_Y - 0x1FFFF;
+        wrapped.m8_Z = (((s32)particle.m18_position.m8_Z - (s32)cameraOffset.m8_Z) & 0x1FFFF) + (s32)cameraOffset.m8_Z - 0xFFFF;
+        if (pTargetSystem->m200_cameraMinAltitude < (s32)wrapped.m4_Y)
+        {
+            s32 x = (randomNumber() & 0x1FFFF) - 0xFFFF;
+            s32 y = (randomNumber() & 0x3FFFF) - 0x1FFFF;
+            s32 z = (randomNumber() & 0x1FFFF) - 0xFFFF;
+            particle.m0_acceleration = sVec3_FP(0, 0, 0);
+            particle.mC_velocity = sVec3_FP(0, 0, 0);
+            particle.m18_position = sVec3_FP(x, y, z);
+            return;
+        }
+        drawProjectedParticle(&pThis->m4F4_quads[i], &wrapped);
+    }
+}
+
+// 0608a700
+static sPhoenixFireTask* dragonPhoenix_createFireSubTask(sDragonPhoenixTask* pThis)
+{
+    static const sPhoenixFireTask::TypedTaskDefinition definition = {
+        nullptr,
+        &sPhoenixFireTask_Update,
+        &sPhoenixFireTask_Draw,
+        nullptr,
+    };
+
+    sPhoenixFireTask* pNewTask = createSubTaskWithCopy<sPhoenixFireTask>(pThis, &definition);
+    if (pNewTask != nullptr)
+    {
+        for (int i = 0; i < 0x23; i++)
+        {
+            u32 rx = randomNumber();
+            u32 ry = randomNumber();
+            u32 rz = randomNumber();
+            sPhoenixFireParticle& particle = pNewTask->m8_particles[i];
+            particle.m0_acceleration = sVec3_FP(0, 0, 0);
+            particle.mC_velocity = sVec3_FP(0, 0, 0);
+            particle.m18_position.m0_X = (s32)(rx & 0x1FFFF) - 0xFFFF;
+            particle.m18_position.m4_Y = (s32)(ry & 0x3FFFF) - 0x1FFFF;
+            particle.m18_position.m8_Z = (s32)(rz & 0x1FFFF) - 0xFFFF;
+            particleInitSub(&pNewTask->m4F4_quads[i], gBattleManager->m10_battleOverlay->m4_battleEngine->mAA0_berzerkCustomTexture->m4_vdp1Memory, &BTL_GenericData::m_0x60ad120_animatedQuad);
+            s32 numSteps = MTH_Mul(randomNumber() >> 16, 9);
+            for (int j = 0; j < numSteps + 1; j++)
+            {
+                sGunShotTask_UpdateSub4(&pNewTask->m4F4_quads[i]);
+            }
+        }
+    }
+    return pNewTask;
 }
 
 // 0608ac7c - compute secondary scale from camera distance
@@ -553,13 +645,13 @@ static void dragonPhoenix_computeScaledDirection(sVec3_FP* pOut, sVec3_FP* pFrom
 }
 
 // 06089ba4 - apply phoenix damage to an enemy
-static void dragonPhoenix_applyDamage(u16 enemyIndex, s16 baseDamage, sVec3_FP* pHitPos)
+static void dragonPhoenix_applyDamage(u16 enemyIndex, s16 baseDamage, sVec3_FP* pHitPos, sVec3_FP direction)
 {
     sBattleOverlayTask_C* pTargetSystem = gBattleManager->m10_battleOverlay->mC_targetSystem;
     s_battleEnemy* pEnemy = pTargetSystem->m0_enemyTargetables[enemyIndex];
     s16 damage = phantomSlasher_getBaseDamage(baseDamage);
     damage = (s16)computeResistanceDamage(pEnemy->m4_targetable, damage, 2);
-    applyDamageToEnnemy(pEnemy->m4_targetable, damage, pHitPos, 3, *pHitPos, fixedPoint(0x2000));
+    applyDamageToEnnemy(pEnemy->m4_targetable, damage, pHitPos, 3, direction, fixedPoint(0x2000));
 }
 
 // Helper: check if enemy is targetable
@@ -1065,7 +1157,7 @@ static void dragonPhoenix_stateApproach(sDragonPhoenixTask* pThis)
             dragonPhoenix_restoreLighting(0, 0x3C);
 
             // Create wing fire particle sub-task
-            pThis->mBDC_secondaryTask = (s32)(uintptr_t)dragonPhoenix_createFireSubTask(pThis);
+            pThis->mBDC_secondaryTask = dragonPhoenix_createFireSubTask(pThis);
 
             // Zero trail vertex data
             for (int slot = 0; slot < 16; slot++)
@@ -1148,12 +1240,34 @@ static void dragonPhoenix_stateAttack(sDragonPhoenixTask* pThis)
         pThis->m1A8_attackBasePos -= pEngine->m1A0_battleAutoScrollDelta;
         pThis->m118_interpSpeed = 0x28F;
         pThis->mAF_subState++;
-        break;
+        [[fallthrough]];
     }
 
     case 1: // Find next valid target, fly toward it with spring physics
     {
-        // Skip dead/invalid targets
+        if (pThis->mE4_isReturning == 0)
+        {
+            if ((s32)pThis->m114_interpTarget < pThis->m110_interpProgress)
+            {
+                pThis->m110_interpProgress = 0;
+                if (((randomNumber() & 1) == 0) || ((u8)pThis->mBA_attackCount > 3))
+                {
+                    pThis->mBA_attackCount = 0;
+                    pThis->mAF_subState = 2;
+                    return;
+                }
+                pThis->m154_retreatVelocity = {};
+                pThis->m160_retreatAccel = {};
+                pThis->m16C_retreatPos = pThis->m148_currentPos;
+                pThis->m154_retreatVelocity += pThis->m13C_cameraAccel;
+                pThis->m1A8_attackBasePos = pThis->m148_currentPos;
+                pThis->m1A8_attackBasePos -= pEngine->m1A0_battleAutoScrollDelta;
+                pThis->mE4_isReturning = 1;
+                pThis->mBA_attackCount++;
+            }
+            goto attack_movement;
+        }
+
         while (pThis->mB8_targetIndex < numEnemies)
         {
             s32 targetIdx = pThis->mBC_targetList[pThis->mB8_targetIndex];
@@ -1266,9 +1380,10 @@ attack_movement:
     if (pThis->mE4_isReturning == 0)
         return;
 
-    // Apply damage to current target
     s32 currentTarget = pThis->mBC_targetList[pThis->mB8_targetIndex];
-    dragonPhoenix_applyDamage((u16)currentTarget, (s16)pThis->m12C_damageBase, &pThis->m1B4_cameraTarget);
+    dragonPhoenix_applyDamage((u16)currentTarget, (s16)pThis->m12C_damageBase, &pThis->m1B4_cameraTarget, pThis->m13C_cameraAccel);
+    ensurePhoenixQuadData();
+    sGunShotTask_UpdateSub3(pThis, dramAllocatorEnd[0].mC_fileBundle, &s_phoenixHitQuad, &pThis->m1B4_cameraTarget, 0x1E000, 1, 0x14);
 
     // Proximity damage to nearby enemies
     sVec3_FP diff;
@@ -1298,188 +1413,134 @@ attack_movement:
         if (eDist < splashThreshold)
         {
             s32 rndDmg = (s32)MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(0xBE)) + 10;
-            dragonPhoenix_applyDamage((u16)i, (s16)rndDmg, enemyPos);
+            dragonPhoenix_applyDamage((u16)i, (s16)rndDmg, enemyPos, eDiff);
         }
         playSystemSoundEffect(0x1B);
     }
 
-    // Advance to next target
     pThis->mE4_isReturning = 0;
     pThis->mB8_targetIndex++;
-    if (pThis->mB8_targetIndex >= numEnemies)
+    if (pThis->mB8_targetIndex != numEnemies)
     {
-        // All targets hit - transition to retreat
-        pThis->mAF_subState = 0;
-        pThis->mAC_state++; // -> retreat
         return;
     }
-
-    // Check if we should switch to retreat or continue attacking
-    if ((s32)pThis->m114_interpTarget < pThis->m110_interpProgress)
-    {
-        pThis->m110_interpProgress = 0;
-        u32 rnd = randomNumber();
-        if ((rnd & 1) == 0 || pThis->mBA_attackCount > 3)
-        {
-            // Retreat
-            pThis->mBA_attackCount = 0;
-            pThis->mAF_subState = 2; // -> camera reposition
-        }
-        else
-        {
-            // Continue attacking next target
-            pThis->m154_retreatVelocity = {};
-            pThis->m160_retreatAccel = {};
-            pThis->m16C_retreatPos = pThis->m148_currentPos;
-            pThis->m154_retreatVelocity += pThis->m13C_cameraAccel;
-            pThis->m1A8_attackBasePos = pThis->m148_currentPos;
-            pThis->m1A8_attackBasePos -= pEngine->m1A0_battleAutoScrollDelta;
-            pThis->mE4_isReturning = 1;
-            pThis->mBA_attackCount++;
-        }
-    }
+    pThis->mAF_subState = 0;
+    pThis->mAC_state++;
 }
 
-// 06088760 - phoenix retreat + restore
-// 060888c8 - State 2: Retreat
-// Phoenix flies up and away, crashes into the ground with an explosion.
-//   substate 0: Init - choose retreat path (normal fly-up or fast fly-away if no enemies)
-//   substate 1: Fly upward - interpolate toward high altitude, disable particles at peak
-//   substate 2: Init crash - set up downward interpolation toward battle center
-//   substate 3: Crash down - interpolate toward ground, apply damage on impact,
-//               create expanding explosion sphere, trigger palette fade to white
-//   substate 4: (unused)
-//   substate 5: Fast fly-away - interpolate and shrink when no enemies remain
-//   substate 6: Restore lighting
-//   substate 7: Wait timer then mark task finished
+// 060888c8
 static void dragonPhoenix_stateRetreat(sDragonPhoenixTask* pThis)
 {
     s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
     sBattleOverlayTask_C* pTargetSystem = gBattleManager->m10_battleOverlay->mC_targetSystem;
-    s16 numEnemies = pTargetSystem->m20A_numSelectableEnemies;
+    s_battleGrid* pGrid = gBattleManager->m10_battleOverlay->m8_gridTask;
 
     switch (pThis->mAF_subState)
     {
-    case 0: // Choose path - fly-up if enemies remain, fast fly-away if none
+    case 0:
     {
-        // Check if any enemies are still targetable
-        bool hasTarget = false;
-        for (s32 i = 0; i < numEnemies; i++)
+        for (s32 i = 0; i < pTargetSystem->m20A_numSelectableEnemies; i++)
         {
             if (dragonPhoenix_isEnemyTargetable(i))
             {
-                hasTarget = true;
-                break;
+                pThis->mDC_hasCameraInterp = 1;
+                pThis->m124_cameraDamping = 0x28F;
+                pThis->m11C_posDamping = 0x3333;
+                pThis->mB2_subTimer = 0;
+                pThis->m1B4_cameraTarget.m0_X = pEngine->mC_battleCenter.m0_X;
+                pThis->m1B4_cameraTarget.m4_Y = pEngine->mC_battleCenter.m4_Y + 0xDC000;
+                pThis->m1B4_cameraTarget.m8_Z = pEngine->mC_battleCenter.m8_Z;
+                pThis->mAF_subState++;
+                return;
             }
         }
-
-        if (hasTarget)
+        pThis->mDC_hasCameraInterp = 0;
+        pThis->mAF_subState = 5;
+        pThis->m118_interpSpeed = 0x11EB;
+        pThis->m110_interpProgress = 0;
+        pThis->m1B4_cameraTarget = pThis->m148_currentPos;
+        pThis->m1B4_cameraTarget.m4_Y += MTH_Mul(randomNumber() >> 16, 0x14000);
+        if ((s32)pThis->m13C_cameraAccel.m8_Z < 1)
         {
-            // Normal retreat - fly up toward camera target
-            pThis->mDC_hasCameraInterp = 1;
-            pThis->m124_cameraDamping = 0x28F;
-            pThis->m11C_posDamping = 0x3333;
-            pThis->mB2_subTimer = 0;
-            pThis->m1B4_cameraTarget.m0_X = pEngine->mC_battleCenter.m0_X;
-            pThis->m1B4_cameraTarget.m4_Y = (s32)pEngine->mC_battleCenter.m4_Y + 0xDC000;
-            pThis->m1B4_cameraTarget.m8_Z = pEngine->mC_battleCenter.m8_Z;
-            pThis->mAF_subState = 1;
+            pThis->m1B4_cameraTarget.m8_Z -= 0x46000;
         }
         else
         {
-            // No enemies left - fly away quickly
-            pThis->mDC_hasCameraInterp = 0;
-            pThis->mAF_subState = 5;
-            pThis->m118_interpSpeed = 0x11EB;
-            pThis->m110_interpProgress = 0;
-            pThis->m1B4_cameraTarget = pThis->m148_currentPos;
-            s32 rndY = (s32)MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(0x14000));
-            pThis->m1B4_cameraTarget.m4_Y = (s32)pThis->m1B4_cameraTarget.m4_Y + rndY;
-            if ((s32)pThis->m13C_cameraAccel.m8_Z < 1)
-                pThis->m1B4_cameraTarget.m8_Z = (s32)pThis->m1B4_cameraTarget.m8_Z - 0x46000;
-            else
-                pThis->m1B4_cameraTarget.m8_Z = (s32)pThis->m1B4_cameraTarget.m8_Z + 0x46000;
-
-            pThis->m154_retreatVelocity = {};
-            pThis->m160_retreatAccel = {};
-            pThis->m16C_retreatPos = pThis->m148_currentPos;
-            pThis->m154_retreatVelocity += pThis->m13C_cameraAccel;
-            pThis->m1A8_attackBasePos = pThis->m148_currentPos;
-            pThis->m1A8_attackBasePos -= pEngine->m1A0_battleAutoScrollDelta;
+            pThis->m1B4_cameraTarget.m8_Z += 0x46000;
         }
+        pThis->m154_retreatVelocity = {};
+        pThis->m160_retreatAccel = {};
+        pThis->m16C_retreatPos = pThis->m148_currentPos;
+        pThis->m154_retreatVelocity += pThis->m13C_cameraAccel;
+        pThis->m1A8_attackBasePos = pThis->m148_currentPos;
+        pThis->m1A8_attackBasePos -= pEngine->m1A0_battleAutoScrollDelta;
         break;
     }
-
-    case 1: // Fly upward, disable particles at peak
-    {
-        if (pThis->m118_interpSpeed < 0x11EB)
-            pThis->m118_interpSpeed += 0xA3;
-        pThis->m110_interpProgress += pThis->m118_interpSpeed;
-
-        // Auto-scroll
-        pThis->m16C_retreatPos += pEngine->m1A0_battleAutoScrollDelta;
-        pThis->m1A8_attackBasePos += pEngine->m1A0_battleAutoScrollDelta;
-
-        // Interpolate position
-        sVec3_FP interpDelta;
-        interpDelta.m0_X = MTH_Mul(fixedPoint((s32)pThis->m1B4_cameraTarget.m0_X - (s32)pThis->m16C_retreatPos.m0_X), fixedPoint(pThis->m110_interpProgress));
-        interpDelta.m4_Y = MTH_Mul(fixedPoint((s32)pThis->m1B4_cameraTarget.m4_Y - (s32)pThis->m16C_retreatPos.m4_Y), fixedPoint(pThis->m110_interpProgress));
-        interpDelta.m8_Z = MTH_Mul(fixedPoint((s32)pThis->m1B4_cameraTarget.m8_Z - (s32)pThis->m16C_retreatPos.m8_Z), fixedPoint(pThis->m110_interpProgress));
-        pThis->m13C_cameraAccel.m0_X = (s32)(pThis->m16C_retreatPos.m0_X + interpDelta.m0_X) - (s32)pThis->m148_currentPos.m0_X;
-        pThis->m13C_cameraAccel.m4_Y = (s32)(pThis->m16C_retreatPos.m4_Y + interpDelta.m4_Y) - (s32)pThis->m148_currentPos.m4_Y;
-        pThis->m13C_cameraAccel.m8_Z = (s32)(pThis->m16C_retreatPos.m8_Z + interpDelta.m8_Z) - (s32)pThis->m148_currentPos.m8_Z;
-
-        dragonPhoenix_updateLookAt(pThis);
-
-        if (pThis->m110_interpProgress > 0x10000 && pThis->mE8_hasCameraDesired == 0)
-        {
-            pThis->mE8_hasCameraDesired = 1;
-            battleEngine_setDesiredCameraPositionPointer(&pEngine->mC_battleCenter);
-        }
-
-        if ((s32)pThis->m148_currentPos.m4_Y < pTargetSystem->m204_cameraMaxAltitude ||
-            pThis->m110_interpProgress > 0x20000)
-        {
-            pThis->mD0_hasParticles = 0;
-            pThis->m0C_model1.m8 &= ~1;
-            pThis->mB2_subTimer = 0;
-            pThis->mCC_hasLightEffect = 0;
-            if (pThis->mE8_hasCameraDesired == 0)
-                battleEngine_setDesiredCameraPositionPointer(&pEngine->mC_battleCenter);
-            dragonPhoenix_restoreLighting(1, 0xF);
-            pThis->mAF_subState = 2;
-        }
+    case 1:
+        pThis->mB2_subTimer++;
+        dragonPhoenix_updateLookAtWithTransition(pThis, 0x14, 0x4B, 2);
         break;
-    }
-
-    case 2: // Init downward crash
-    {
+    case 2:
         pThis->mB2_subTimer = 0;
         pThis->mDC_hasCameraInterp = 0;
         pThis->mE4_isReturning = 0;
         pThis->m11C_posDamping = 0;
+        pThis->mAF_subState++;
         pThis->m118_interpSpeed = 0x3D7;
         pThis->m110_interpProgress = 0;
         pThis->m154_retreatVelocity = {};
         pThis->m160_retreatAccel = {};
         pThis->m16C_retreatPos = pThis->m148_currentPos;
         pThis->m1B4_cameraTarget = pEngine->mC_battleCenter;
-        pThis->mAF_subState = 3;
+        [[fallthrough]];
+    case 3:
+    {
+        if (pThis->m118_interpSpeed < 0x11EB)
+        {
+            pThis->m118_interpSpeed += 0xA3;
+        }
+        pThis->m110_interpProgress += pThis->m118_interpSpeed;
+        pThis->m16C_retreatPos += pEngine->m1A0_battleAutoScrollDelta;
+        pThis->m1A8_attackBasePos += pEngine->m1A0_battleAutoScrollDelta;
+        sVec3_FP delta;
+        delta.m0_X = MTH_Mul(pThis->m1B4_cameraTarget.m0_X - pThis->m16C_retreatPos.m0_X, pThis->m110_interpProgress);
+        delta.m4_Y = MTH_Mul(pThis->m1B4_cameraTarget.m4_Y - pThis->m16C_retreatPos.m4_Y, pThis->m110_interpProgress);
+        delta.m8_Z = MTH_Mul(pThis->m1B4_cameraTarget.m8_Z - pThis->m16C_retreatPos.m8_Z, pThis->m110_interpProgress);
+        pThis->m13C_cameraAccel = (pThis->m16C_retreatPos + delta) - pThis->m148_currentPos;
+        dragonPhoenix_updateLookAt(pThis);
+        if ((pThis->m110_interpProgress > 0x10000) && (pThis->mE8_hasCameraDesired == 0))
+        {
+            pThis->mE8_hasCameraDesired = 1;
+            battleEngine_setDesiredCameraPositionPointer(&pEngine->mC_battleCenter);
+        }
+        if (((s32)pThis->m148_currentPos.m4_Y < pTargetSystem->m204_cameraMaxAltitude) || (pThis->m110_interpProgress > 0x20000))
+        {
+            pThis->mD0_hasParticles = 0;
+            pThis->m0C_model1.m8 &= ~1;
+            pThis->mB2_subTimer = 0;
+            pThis->mCC_hasLightEffect = 0;
+            if (pThis->mE8_hasCameraDesired == 0)
+            {
+                battleEngine_setDesiredCameraPositionPointer(&pEngine->mC_battleCenter);
+            }
+            dragonPhoenix_restoreLighting(1, 0xF);
+            pThis->mAF_subState++;
+        }
         break;
     }
-
-    case 3: // Crash down, explosion sphere, fade to white
+    case 4:
     {
-        pThis->mB2_subTimer++;
-        if (pThis->mB2_subTimer == 3)
+        s16 timer = (s16)pThis->mB2_subTimer;
+        pThis->mB2_subTimer = timer + 1;
+        bool damageTick = false;
+        switch (timer)
         {
+        case 3:
             dragonPhoenix_computeSecondaryScale(pThis);
-            pThis->m_DrawMethod = sDragonPhoenixTask_Draw2;
+            pThis->m_DrawMethod = &sDragonPhoenixTask_Draw2;
             pThis->mEC_hasSecondaryAnim = 1;
-        }
-        if (pThis->mB2_subTimer == 0xF)
-        {
-            // Start fade to white
+            break;
+        case 0xF:
             g_fadeControls.m_4D = 6;
             if ((s8)g_fadeControls.m_4C < 7)
             {
@@ -1489,66 +1550,48 @@ static void dragonPhoenix_stateRetreat(sDragonPhoenixTask* pThis)
             fadePalette(&g_fadeControls.m0_fade0, 0xC210, 0xFFFF, 0x2D);
             g_fadeControls.m_4D = 5;
             pThis->mF4_hasPaletteFade = 1;
-        }
-        if (pThis->mB2_subTimer == 0x10)
-        {
+            break;
+        case 0x10:
             playSystemSoundEffect(0x13);
-        }
-        // Per-enemy damage ticks at regular intervals
-        if (pThis->mB2_subTimer == 0x16 || pThis->mB2_subTimer == 0x1C ||
-            pThis->mB2_subTimer == 0x1F || pThis->mB2_subTimer == 0x22 ||
-            pThis->mB2_subTimer == 0x23 || pThis->mB2_subTimer == 0x26 ||
-            pThis->mB2_subTimer == 0x2D || pThis->mB2_subTimer == 0x30 ||
-            pThis->mB2_subTimer == 0x34 || pThis->mB2_subTimer == 0x37 ||
-            pThis->mB2_subTimer == 0x3D || pThis->mB2_subTimer == 0x41 ||
-            pThis->mB2_subTimer == 0x48 || pThis->mB2_subTimer == 0x49 ||
-            pThis->mB2_subTimer == 0x4B)
-        {
-            for (s32 i = 0; i < numEnemies; i++)
+            damageTick = true;
+            break;
+        case 0x17:
+            if (pThis->mBDC_secondaryTask != nullptr)
             {
-                if (!dragonPhoenix_isEnemyTargetable(i)) continue;
-
-                sVec3_FP* enemyPos = getBattleTargetablePosition(*pTargetSystem->m0_enemyTargetables[i]->m4_targetable);
-                sVec3_FP eDiff;
-                eDiff.m0_X = (s32)enemyPos->m0_X - (s32)pEngine->mC_battleCenter.m0_X;
-                eDiff.m4_Y = (s32)enemyPos->m4_Y - (s32)pEngine->mC_battleCenter.m4_Y;
-                eDiff.m8_Z = (s32)enemyPos->m8_Z - (s32)pEngine->mC_battleCenter.m8_Z;
-                fixedPoint eDist = MTH_Mul(eDiff.m0_X, eDiff.m0_X) + MTH_Mul(eDiff.m4_Y, eDiff.m4_Y) + MTH_Mul(eDiff.m8_Z, eDiff.m8_Z);
-                if (eDist < fixedPoint(0x2000))
-                {
-                    eDiff.m0_X = fixedPoint(0);
-                    eDiff.m4_Y = fixedPoint(-0xA000);
-                    eDiff.m8_Z = fixedPoint(0);
-                }
-                dragonPhoenix_applyDamage((u16)i, 0x19, enemyPos);
+                pThis->mBDC_secondaryTask->getTask()->markFinished();
             }
-        }
-        if (pThis->mB2_subTimer == 0x17)
+            break;
+        case 0x1A:
         {
-            if (pThis->mBDC_secondaryTask != 0)
-            {
-                p_workArea pSecondary = (p_workArea)(uintptr_t)pThis->mBDC_secondaryTask;
-                if (pSecondary != nullptr)
-                    pSecondary->getTask()->markFinished();
-            }
-        }
-        if (pThis->mB2_subTimer == 0x1A)
-        {
-            // Setup lighting
             pEngine->m188_flags.m20000 = 1;
             syncM68KSoundCPU();
-            s_battleGrid* pGrid = gBattleManager->m10_battleOverlay->m8_gridTask;
             sVec3_FP lightColor;
             battleResultScreen_updateSub0(0x1F, 0x19, 0x19, &lightColor);
-            battleGrid_setupLightInterpolation(0, *(sVec3_FP*)((u8*)pGrid + 0x1CC), lightColor);
-            sVec3_FP ambientColor;
-            battleResultScreen_updateSub0(0, 5, 5, &ambientColor);
-            battleGrid_setupLightInterpolation2(10, *(sVec3_FP*)((u8*)pGrid + 0x1E4), ambientColor);
+            battleGrid_setupLightInterpolation(0, pGrid->m1CC_lightColor, lightColor);
+            sVec3_FP lightFalloff;
+            battleResultScreen_updateSub0(0, 5, 5, &lightFalloff);
+            battleGrid_setupLightInterpolation2(10, pGrid->m1E4_lightFalloff0, lightFalloff);
             pThis->mF0_hasLight = 1;
+            break;
         }
-        if (pThis->mB2_subTimer == 0x42)
-        {
-            // Fade back from white
+        case 0x16:
+        case 0x1C:
+        case 0x1F:
+        case 0x22:
+        case 0x23:
+        case 0x26:
+        case 0x2D:
+        case 0x30:
+        case 0x34:
+        case 0x37:
+        case 0x3D:
+        case 0x41:
+        case 0x48:
+        case 0x49:
+        case 0x4B:
+            damageTick = true;
+            break;
+        case 0x42:
             g_fadeControls.m_4D = 6;
             if ((s8)g_fadeControls.m_4C < 7)
             {
@@ -1558,55 +1601,55 @@ static void dragonPhoenix_stateRetreat(sDragonPhoenixTask* pThis)
             fadePalette(&g_fadeControls.m0_fade0, 0xFFFF, 0xC210, 0x1E);
             g_fadeControls.m_4D = 5;
             pThis->mF4_hasPaletteFade = 0;
-        }
-        if (pThis->mB2_subTimer == 0x48 || pThis->mB2_subTimer == 0x49)
-        {
-            // Additional damage ticks at end (reuse same loop above)
-        }
-        if (pThis->mB2_subTimer == 0x4B)
-        {
-            // Final damage tick
-        }
-        if (pThis->mB2_subTimer == 0x4C)
-        {
+            break;
+        case 0x4C:
             pThis->mAF_subState = 6;
+            break;
+        default:
+            break;
+        }
+
+        if (damageTick)
+        {
+            for (s32 i = 0; i < pTargetSystem->m20A_numSelectableEnemies; i++)
+            {
+                if (!dragonPhoenix_isEnemyTargetable(i))
+                {
+                    continue;
+                }
+                sVec3_FP enemyPos = *getBattleTargetablePosition(*pTargetSystem->m0_enemyTargetables[i]->m4_targetable);
+                sVec3_FP direction = enemyPos - pEngine->mC_battleCenter;
+                if (MTH_Mul(direction.m0_X, direction.m0_X) + MTH_Mul(direction.m4_Y, direction.m4_Y) + MTH_Mul(direction.m8_Z, direction.m8_Z) < 0x2000)
+                {
+                    direction = sVec3_FP(0, -0xA000, 0);
+                }
+                dragonPhoenix_applyDamage((u16)i, 0x19, &enemyPos, direction);
+            }
         }
         break;
     }
-
-    case 4: // Unused/skipped
-        break;
-
-    case 5: // Fast fly-away (no enemies) - interpolate and fade
+    case 5:
     {
         pThis->m110_interpProgress += pThis->m118_interpSpeed;
-
-        sVec3_FP interpDelta;
-        interpDelta.m0_X = MTH_Mul(fixedPoint((s32)pThis->m1B4_cameraTarget.m0_X - (s32)pThis->m16C_retreatPos.m0_X), fixedPoint(pThis->m110_interpProgress));
-        interpDelta.m4_Y = MTH_Mul(fixedPoint((s32)pThis->m1B4_cameraTarget.m4_Y - (s32)pThis->m16C_retreatPos.m4_Y), fixedPoint(pThis->m110_interpProgress));
-        interpDelta.m8_Z = MTH_Mul(fixedPoint((s32)pThis->m1B4_cameraTarget.m8_Z - (s32)pThis->m16C_retreatPos.m8_Z), fixedPoint(pThis->m110_interpProgress));
-        pThis->m13C_cameraAccel.m0_X = (s32)(pThis->m16C_retreatPos.m0_X + interpDelta.m0_X) - (s32)pThis->m148_currentPos.m0_X;
-        pThis->m13C_cameraAccel.m4_Y = (s32)(pThis->m16C_retreatPos.m4_Y + interpDelta.m4_Y) - (s32)pThis->m148_currentPos.m4_Y;
-        pThis->m13C_cameraAccel.m8_Z = (s32)(pThis->m16C_retreatPos.m8_Z + interpDelta.m8_Z) - (s32)pThis->m148_currentPos.m8_Z;
-
-        // Auto-scroll
+        sVec3_FP delta;
+        delta.m0_X = MTH_Mul(pThis->m1B4_cameraTarget.m0_X - pThis->m16C_retreatPos.m0_X, pThis->m110_interpProgress);
+        delta.m4_Y = MTH_Mul(pThis->m1B4_cameraTarget.m4_Y - pThis->m16C_retreatPos.m4_Y, pThis->m110_interpProgress);
+        delta.m8_Z = MTH_Mul(pThis->m1B4_cameraTarget.m8_Z - pThis->m16C_retreatPos.m8_Z, pThis->m110_interpProgress);
+        pThis->m13C_cameraAccel = (pThis->m16C_retreatPos + delta) - pThis->m148_currentPos;
         pThis->m16C_retreatPos += pEngine->m1A0_battleAutoScrollDelta;
         pThis->m1A8_attackBasePos += pEngine->m1A0_battleAutoScrollDelta;
-
-        // Damped retreat
         pThis->m160_retreatAccel += pThis->m154_retreatVelocity;
-        fixedPoint dampX = MTH_Mul(pThis->m160_retreatAccel.m0_X, fixedPoint(0x3333));
-        fixedPoint dampY = MTH_Mul(pThis->m160_retreatAccel.m4_Y, fixedPoint(0x3333));
-        fixedPoint dampZ = MTH_Mul(pThis->m160_retreatAccel.m8_Z, fixedPoint(0x3333));
-        pThis->m160_retreatAccel.m0_X = (s32)pThis->m160_retreatAccel.m0_X - (s32)dampX;
-        pThis->m160_retreatAccel.m4_Y = (s32)pThis->m160_retreatAccel.m4_Y - (s32)dampY;
-        pThis->m160_retreatAccel.m8_Z = (s32)pThis->m160_retreatAccel.m8_Z - (s32)dampZ;
+        sVec3_FP damp;
+        damp.m0_X = MTH_Mul(pThis->m160_retreatAccel.m0_X, 0x3333);
+        damp.m4_Y = MTH_Mul(pThis->m160_retreatAccel.m4_Y, 0x3333);
+        damp.m8_Z = MTH_Mul(pThis->m160_retreatAccel.m8_Z, 0x3333);
+        pThis->m160_retreatAccel -= damp;
         pThis->m16C_retreatPos += pThis->m160_retreatAccel;
         pThis->m154_retreatVelocity = {};
-
         if (pThis->m110_interpProgress < 0x10000)
+        {
             dragonPhoenix_updateLookAt(pThis);
-
+        }
         if (pThis->m110_interpProgress > 0x40000)
         {
             pThis->mCC_hasLightEffect = 0;
@@ -1617,44 +1660,35 @@ static void dragonPhoenix_stateRetreat(sDragonPhoenixTask* pThis)
         }
         break;
     }
-
-    case 6: // Restore lighting
-    {
+    case 6:
         if (pThis->mF0_hasLight != 0)
         {
-            s_battleGrid* pGrid = gBattleManager->m10_battleOverlay->m8_gridTask;
-            battleGrid_setupLightInterpolation(10, *(sVec3_FP*)((u8*)pGrid + 0x1CC), *(sVec3_FP*)((u8*)pGrid + 0x1D8));
-            battleGrid_setupLightInterpolation2(10, *(sVec3_FP*)((u8*)pGrid + 0x1E4), *(sVec3_FP*)((u8*)pGrid + 0x1F0));
+            battleGrid_setupLightInterpolation(10, pGrid->m1CC_lightColor, pGrid->m1D8_newLightColor);
+            battleGrid_setupLightInterpolation2(10, pGrid->m1E4_lightFalloff0, pGrid->m1F0);
             resetProjectVector();
             pThis->mF0_hasLight = 0;
         }
         pThis->mB2_subTimer = 0;
-        pThis->mAF_subState = 7;
-        break;
-    }
-
-    case 7: // Wait and finish
-    {
+        pThis->mAF_subState++;
+        [[fallthrough]];
+    case 7:
         pThis->mB2_subTimer++;
         if (pThis->mB2_subTimer > 0x24)
         {
             pThis->getTask()->markFinished();
         }
         break;
-    }
-
     default:
         break;
     }
 
-    // Secondary model animation step (runs every frame in retreat)
     if (pThis->mEC_hasSecondaryAnim != 0)
     {
         stepAnimation(&pThis->m5C_model2);
         if (pThis->m5C_model2.m16_previousAnimationFrame == 0x27)
         {
             pThis->mEC_hasSecondaryAnim = 0;
-            // Clear draw method for secondary model
+            pThis->m_DrawMethod = nullptr;
         }
     }
 }
@@ -1787,12 +1821,12 @@ static void sDragonPhoenixTask_Update(sDragonPhoenixTask* pThis)
 
             if (particle.m14_lifetime == 0)
             {
-                // Respawn: pick random vertex position from trail
-                s32 side = (s32)MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(2));
-                s16 sideOffset = (s16)side * 0x240;
-                s32 slot = (s32)MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(0x10));
-                // Sample position from trail entry
-                particle.m8_position = pThis->m1C0_trailA[side][slot & 0xF].m18_position;
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    s32 side = MTH_Mul(randomNumber() >> 16, 2);
+                    s32 slot = MTH_Mul(randomNumber() >> 16, 0x10);
+                    particle.m8_position[axis] = pThis->m1C0_trailA[side][slot].m18_position[axis];
+                }
             }
 
             if (particle.m14_lifetime < 0)
@@ -1953,7 +1987,7 @@ void berserk_createDragonPhoenix(s_battleEngine* pThis)
     pNewTask->mBC_targetList = nullptr;
     pNewTask->m104_animLoopFlag = 0;
     pNewTask->mB8_targetIndex = 0;
-    pNewTask->mBDC_secondaryTask = 0;
+    pNewTask->mBDC_secondaryTask = nullptr;
     pNewTask->m110_interpProgress = 0;
 
     // Random initial rotation

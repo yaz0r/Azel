@@ -110,7 +110,7 @@ static void sBerserkerRageBoltTask_Update(sBerserkerRageBoltTask* pThis)
             pThis->mBC_velocity[2] = fixedPoint(0x2000);
 
         pThis->mA2_state++;
-        break;
+        [[fallthrough]];
     }
     case 1:
     {
@@ -186,7 +186,7 @@ static void sBerserkerRageBoltTask_Update(sBerserkerRageBoltTask* pThis)
             if (pThis->mE0_missFlag == 0)
             {
                 pThis->getTask()->markFinished();
-                goto trailShift;
+                return;
             }
         }
 
@@ -264,7 +264,7 @@ static void berserkerRage_createBolt(sBerserkerRageTask* pThis, sVec3_FP* pSourc
         &sBerserkerRageBoltTask_Delete,
     };
 
-    sBerserkerRageBoltTask* pNewTask = createSiblingTask<sBerserkerRageBoltTask>(pThis, &definition);
+    sBerserkerRageBoltTask* pNewTask = createSubTask<sBerserkerRageBoltTask>(pThis, &definition);
     if (pNewTask == nullptr) return;
 
     s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
@@ -369,30 +369,31 @@ static void sBerserkerRageTask_Update(sBerserkerRageTask* pThis)
     {
         u16 timer = (u16)pThis->m6_timer;
         pThis->m6_timer = timer + 1;
-        if (timer >= 0x10)
+        if (timer < 0x10)
         {
-            if (pThis->m70_attackType == 0)
-            {
-                vdp2Controls.m4_pendingVdp2Regs->m20_BGON &= ~1;
-                vdp2Controls.m_isDirty = 1;
-            }
-            g_fadeControls.m_4D = 6;
-            if ((s8)g_fadeControls.m_4C < 7)
-            {
-                vdp2Controls.m20_registers[1].m112_CLOFSL = 0x4A;
-                vdp2Controls.m20_registers[0].m112_CLOFSL = 0x4A;
-            }
-            fadePalette(&g_fadeControls.m0_fade0, 0xC210, 0xA108, 0x5A);
-            g_fadeControls.m_4D = 5;
-
-            sVec3_FP lightFalloff;
-            battleResultScreen_updateSub0(0, 0, 0, &lightFalloff);
-            battleGrid_setupLightInterpolation2(2, pGrid->m1E4_lightFalloff0, lightFalloff);
-
-            pThis->m6_timer = 0;
-            pThis->m2_state++;
+            break;
         }
-        break;
+        if (pThis->m70_attackType == 0)
+        {
+            vdp2Controls.m4_pendingVdp2Regs->m20_BGON &= ~1;
+            vdp2Controls.m_isDirty = 1;
+        }
+        g_fadeControls.m_4D = 6;
+        if ((s8)g_fadeControls.m_4C < 7)
+        {
+            vdp2Controls.m20_registers[1].m112_CLOFSL = 0x4A;
+            vdp2Controls.m20_registers[0].m112_CLOFSL = 0x4A;
+        }
+        fadePalette(&g_fadeControls.m0_fade0, 0xC210, 0xA108, 0x5A);
+        g_fadeControls.m_4D = 5;
+
+        sVec3_FP lightFalloff;
+        battleResultScreen_updateSub0(0, 0, 0, &lightFalloff);
+        battleGrid_setupLightInterpolation2(2, pGrid->m1E4_lightFalloff0, lightFalloff);
+
+        pThis->m6_timer = 0;
+        pThis->m2_state++;
+        [[fallthrough]];
     }
     case 1:
     {
@@ -407,7 +408,7 @@ static void sBerserkerRageTask_Update(sBerserkerRageTask* pThis)
             if (volleyCount < 0)
             {
                 pThis->m2_state++;
-                break;
+                return;
             }
 
             pThis->m0_burstCounter = pThis->m1_burstDelay;
@@ -449,7 +450,7 @@ static void sBerserkerRageTask_Update(sBerserkerRageTask* pThis)
                     if (exhausted)
                     {
                         pThis->m2_state++;
-                        break;
+                        return;
                     }
                 }
                 else
@@ -562,6 +563,7 @@ static void sBerserkerRageTask_Update(sBerserkerRageTask* pThis)
         pThis->m2C_cameraTarget[2] += pThis->m20_springAccel[2];
 
         pThis->m14_springVel = {};
+        battleEngine_resetCameraInterpolation();
     }
 }
 
@@ -670,11 +672,11 @@ void berserk_createBerserkerRage(s_battleEngine* pThis, s32 attackType, sVec3_FP
         pNewTask->m5C_cameraRotation = {};
         s8 quadrant = pThis->m22C_dragonCurrentQuadrant;
         if (quadrant == 0)
-            pNewTask->m5C_cameraRotation[1] = fixedPoint(0x40000);
+            pNewTask->m5C_cameraRotation[1] = fixedPoint(0x4000000);
         else if (quadrant == 1)
-            pNewTask->m5C_cameraRotation[1] = fixedPoint(0x80000);
+            pNewTask->m5C_cameraRotation[1] = fixedPoint(0x8000000);
         else if (quadrant == 2)
-            pNewTask->m5C_cameraRotation[1] = fixedPoint(0xC0000);
+            pNewTask->m5C_cameraRotation[1] = fixedPoint(0xC000000);
         else if (quadrant == 3)
             pNewTask->m5C_cameraRotation[1] = 0;
 
