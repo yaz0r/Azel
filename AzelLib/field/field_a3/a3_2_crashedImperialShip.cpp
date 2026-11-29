@@ -206,26 +206,23 @@ struct fieldA3_2_crashedImpertialShip : public s_workAreaTemplate<fieldA3_2_cras
 // 06059712
 void initCrashedShipDestruction(fieldA3_2_crashedImpertialShip* r4)
 {
-    // Set up debris scatter params from Ghidra data
     sVec3_FP rotation;
     rotation.m0_X = (s32)r4->m24_rotation[0] << 16;
     rotation.m4_Y = (s32)r4->m24_rotation[1] << 16;
     rotation.m8_Z = (s32)r4->m24_rotation[2] << 16;
 
     sDebrisScatterParams params;
-    memset(&params, 0, sizeof(params));
-    params.m0_gravity = 0x6E;
-    params.m4_bounce = 0x4CCC;
-    params.m8_spread = 0x1FFFFF;
-    params.mC_randomMask = 0;
+    initDebrisScatterConfig(&params, 0xE8, 0x574);
+    s_fileBundle* pBundle = r4->m0_memoryArea.m0_mainMemoryBundle;
+    u8* pRaw = pBundle->getRawBuffer();
+    readMaxScalarFromBundleTree(pRaw, READ_BE_U32(pRaw + 0xE8)); // the original discards this result
     params.m10_pPosition = &r4->mC_position;
+    params.m38 = -0x320000;
+    params.m4_bounce = (s32)0xFFFFFFFF;
+    params.m8_spread = 0x8000;
+    params.mC_randomMask = 0xFFFFF;
     params.m14_pRotation = &rotation;
-    params.m34_modelOffset = 0xE8;
-    params.m36_poseOffset = 0x574;
-    params.m38 = -0x320000; // 0xFFCE0000
-    params.m3C_scale = 0; // no scale
-    params.m44_soundEffect = 0xFFFF; // no sound on first task
-    params.m_pBundle = r4->m0_memoryArea.m0_mainMemoryBundle;
+    params.m_pBundle = pBundle;
 
     createDebrisScatterTask(r4, &params, false);
 
