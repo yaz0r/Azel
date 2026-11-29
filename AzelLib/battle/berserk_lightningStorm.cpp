@@ -72,12 +72,6 @@ struct sLightningBoltTask : public s_workAreaTemplateWithCopy<sLightningBoltTask
     // size 0x138
 };
 
-// 0602ccfc
-static void drawProjectedLine(std::array<sVec3_FP, 2>& segment, u16 color, s32 depth)
-{
-    Unimplemented();
-}
-
 // 0602ceea
 static void drawLightningSegment(std::array<sVec3_FP, 2>& segment, u16 color)
 {

@@ -841,9 +841,14 @@ void setupWCTLD(const sLayerConfig* setup)
     };
 }
 
+// 0602676e
 u32 rotateRightR0ByR1(u32 r0, u32 r1)
 {
-    return r0 >> r1;
+    if (r1 >= 32)
+    {
+        return ((s32)r0 < 0) ? 0xFFFFFFFF : 0;
+    }
+    return (u32)((s32)r0 >> r1);
 }
 
 void initLayerMap(u32 layer, u32 planeA, u32 planeB, u32 planeC, u32 planeD)

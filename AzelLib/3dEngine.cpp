@@ -520,4 +520,217 @@ fixedPoint MulVec2(const sVec2_FP& r4, const sVec2_FP& r5)
     return fixedPoint(mac >> 16);
 }
 
+// 0602cbc8
+void lineDraw(u16 mode, s16* coords, u16 color, fixedPoint depth)
+{
+    s_vdp1Command& vdp1WriteEA = *graphicEngineStatus.m14_vdp1Context[0].m0_currentVdp1WriteEA;
+    vdp1WriteEA.m0_CMDCTRL = 0x1006;
+    vdp1WriteEA.m4_CMDPMOD = mode | 0x400;
+    vdp1WriteEA.m6_CMDCOLR = color;
+    vdp1WriteEA.mC_CMDXA = coords[0];
+    vdp1WriteEA.mE_CMDYA = -coords[1];
+    vdp1WriteEA.m10_CMDXB = coords[2];
+    vdp1WriteEA.m12_CMDYB = -coords[3];
+
+    fixedPoint computedDepth = depth * graphicEngineStatus.m405C.m38_oneOverFarClip;
+    graphicEngineStatus.m14_vdp1Context[0].m20_pCurrentVdp1Packet->m4_bucketTypes = computedDepth.getInteger();
+    graphicEngineStatus.m14_vdp1Context[0].m20_pCurrentVdp1Packet->m6_vdp1EA = &vdp1WriteEA;
+    graphicEngineStatus.m14_vdp1Context[0].m20_pCurrentVdp1Packet++;
+
+    graphicEngineStatus.m14_vdp1Context[0].m1C += 1;
+    graphicEngineStatus.m14_vdp1Context[0].m0_currentVdp1WriteEA++;
+    graphicEngineStatus.m14_vdp1Context[0].mC += 1;
+}
+
+// 0602ca08
+static s32 lineClip_interpolateX(std::array<sVec3_FP, 2>& line, s32 limit, s32 outIndex, s32 inIndex)
+{
+    s32 r1 = (s32)((u32)(limit - (s32)line[outIndex][0]) << 8);
+    s32 r2 = (s32)((u32)((s32)line[inIndex][0] - (s32)line[outIndex][0]) << 8);
+    s32 fraction = (s32)(u8)(((s64)r1 << 8) / r2) << 8;
+    line[outIndex][1] = line[outIndex][1] + (s32)(((s64)fraction * (s32)(line[inIndex][1] - line[outIndex][1])) >> 16);
+    line[outIndex][0] = limit;
+    return 1;
+}
+
+// 0602c9f0
+static s32 lineClip_interpolateMaxX(std::array<sVec3_FP, 2>& line, s32 limit, s32 outIndex, s32 inIndex)
+{
+    if (line[outIndex][0] > limit)
+    {
+        return lineClip_interpolateX(line, limit, outIndex, inIndex);
+    }
+    return 1;
+}
+
+// 0602c9fe
+static s32 lineClip_interpolateMinX(std::array<sVec3_FP, 2>& line, s32 limit, s32 outIndex, s32 inIndex)
+{
+    if (line[outIndex][0] >= limit)
+    {
+        return 1;
+    }
+    return lineClip_interpolateX(line, limit, outIndex, inIndex);
+}
+
+// 0602ca5c
+static s32 lineClip_interpolateY(std::array<sVec3_FP, 2>& line, s32 limit, s32 outIndex, s32 inIndex)
+{
+    s32 r1 = (s32)((u32)(limit - (s32)line[outIndex][1]) << 8);
+    s32 r2 = (s32)((u32)((s32)line[inIndex][1] - (s32)line[outIndex][1]) << 8);
+    s32 fraction = (s32)(u8)(((s64)r1 << 8) / r2) << 8;
+    line[outIndex][0] = line[outIndex][0] + (s32)(((s64)fraction * (s32)(line[inIndex][0] - line[outIndex][0])) >> 16);
+    line[outIndex][1] = limit;
+    return 1;
+}
+
+// 0602ca44
+static s32 lineClip_interpolateMaxY(std::array<sVec3_FP, 2>& line, s32 limit, s32 outIndex, s32 inIndex)
+{
+    if (line[outIndex][1] > limit)
+    {
+        return lineClip_interpolateY(line, limit, outIndex, inIndex);
+    }
+    return 1;
+}
+
+// 0602ca52
+static s32 lineClip_interpolateMinY(std::array<sVec3_FP, 2>& line, s32 limit, s32 outIndex, s32 inIndex)
+{
+    if (line[outIndex][1] >= limit)
+    {
+        return 1;
+    }
+    return lineClip_interpolateY(line, limit, outIndex, inIndex);
+}
+
+// 0602ca9c
+static s32 lineClip_interpolateNear(std::array<sVec3_FP, 2>& line, s32 limit, s32 outIndex, s32 inIndex)
+{
+    u32 r1 = (u32)(limit - (s32)line[outIndex][2]) << 8;
+    u32 r2 = (u32)((s32)line[inIndex][2] - (s32)line[outIndex][2]) << 8;
+    s32 fraction = (s32)(u8)(((u64)r1 << 8) / r2) << 8;
+    line[outIndex][0] = line[outIndex][0] + (s32)(((s64)fraction * (s32)(line[inIndex][0] - line[outIndex][0])) >> 16);
+    line[outIndex][1] = line[outIndex][1] + (s32)(((s64)fraction * (s32)(line[inIndex][1] - line[outIndex][1])) >> 16);
+    line[outIndex][2] = limit;
+    return 1;
+}
+
+typedef s32 (*tLineClipInterpolate)(std::array<sVec3_FP, 2>& line, s32 limit, s32 outIndex, s32 inIndex);
+
+// 0602c726
+static s32 lineClip_max(std::array<sVec3_FP, 2>& line, s32 axis, s32 limit, tLineClipInterpolate interpolate)
+{
+    if (line[1][axis] > limit)
+    {
+        if (line[0][axis] > limit)
+        {
+            return 2;
+        }
+        return interpolate(line, limit, 1, 0);
+    }
+    if (line[0][axis] > limit)
+    {
+        return interpolate(line, limit, 0, 1);
+    }
+    return 0;
+}
+
+// 0602c782
+static s32 lineClip_min(std::array<sVec3_FP, 2>& line, s32 axis, s32 limit, tLineClipInterpolate interpolate)
+{
+    if (limit > line[1][axis])
+    {
+        if (limit > line[0][axis])
+        {
+            return 2;
+        }
+        return interpolate(line, limit, 1, 0);
+    }
+    if (limit > line[0][axis])
+    {
+        return interpolate(line, limit, 0, 1);
+    }
+    return 0;
+}
+
+// 0602c704
+static s32 lineClip_far(std::array<sVec3_FP, 2>& line, s32 farClip)
+{
+    if ((line[1][2] >= farClip) || (line[0][2] >= farClip))
+    {
+        return 2;
+    }
+    return 0;
+}
+
+// 0602c718
+static s32 lineClip_maxY(std::array<sVec3_FP, 2>& line, s32 limit)
+{
+    return lineClip_max(line, 1, limit, &lineClip_interpolateMaxY);
+}
+
+// 0602c724
+static s32 lineClip_maxX(std::array<sVec3_FP, 2>& line, s32 limit)
+{
+    return lineClip_max(line, 0, limit, &lineClip_interpolateMaxX);
+}
+
+// 0602c76a
+static s32 lineClip_near(std::array<sVec3_FP, 2>& line, s32 limit)
+{
+    return lineClip_min(line, 2, limit, &lineClip_interpolateNear);
+}
+
+// 0602c774
+static s32 lineClip_minY(std::array<sVec3_FP, 2>& line, s32 limit)
+{
+    return lineClip_min(line, 1, limit, &lineClip_interpolateMinY);
+}
+
+// 0602c780
+static s32 lineClip_minX(std::array<sVec3_FP, 2>& line, s32 limit)
+{
+    return lineClip_min(line, 0, limit, &lineClip_interpolateMinX);
+}
+
+// 0602ccfc
+void drawProjectedLine(std::array<sVec3_FP, 2>& line, u16 color, s32 depth)
+{
+    if (lineClip_near(line, graphicEngineStatus.m405C.m10_nearClipDistance) == 2)
+        return;
+    if (lineClip_far(line, graphicEngineStatus.m405C.m14_farClipDistance) == 2)
+        return;
+
+    fixedPoint oneOverZ0 = FP_Div(0x10000, line[0][2]);
+    asyncDivStart(0x10000, line[1][2]);
+    std::array<sVec3_FP, 2> projected;
+    projected[0][0] = MTH_Mul_5_6(graphicEngineStatus.m405C.m18_widthScale, line[0][0], oneOverZ0);
+    projected[0][1] = MTH_Mul_5_6(graphicEngineStatus.m405C.m1C_heightScale, line[0][1], oneOverZ0);
+    fixedPoint oneOverZ1 = asyncDivEnd();
+    projected[1][0] = MTH_Mul_5_6(graphicEngineStatus.m405C.m18_widthScale, line[1][0], oneOverZ1);
+    projected[1][1] = MTH_Mul_5_6(graphicEngineStatus.m405C.m1C_heightScale, line[1][1], oneOverZ1);
+
+    if (lineClip_maxX(projected, graphicEngineStatus.m405C.mE) == 2)
+        return;
+    if (lineClip_minX(projected, graphicEngineStatus.m405C.mC) == 2)
+        return;
+    if (lineClip_maxY(projected, graphicEngineStatus.m405C.m8) == 2)
+        return;
+    if (lineClip_minY(projected, graphicEngineStatus.m405C.mA) == 2)
+        return;
+
+    if (depth < 0)
+    {
+        depth = line[0][2];
+    }
+
+    s16 coords[4];
+    coords[0] = (s16)(s32)projected[0][0];
+    coords[1] = (s16)(s32)projected[0][1];
+    coords[2] = (s16)(s32)projected[1][0];
+    coords[3] = (s16)(s32)projected[1][1];
+    lineDraw(0xC0, coords, color, depth);
+}
+
 

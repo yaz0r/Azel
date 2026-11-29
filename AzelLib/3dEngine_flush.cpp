@@ -1336,18 +1336,37 @@ void drawLineGL(sVec3_FP vertice1, sVec3_FP vertice2, sFColor color)
 
 void drawLineGL(s16 X1, s16 Y1, s16 X2, s16 Y2, u32 finalColor)
 {
-    gVertexArray[0].positions[0] = X1;
-    gVertexArray[0].positions[1] = Y1;
-    gVertexArray[0].positions[2] = 0.f;
+    float dx = (float)(X2 - X1);
+    float dy = (float)(Y2 - Y1);
+    float length = sqrtf(dx * dx + dy * dy);
+    float tx = 0.5f;
+    float ty = 0.f;
+    if (length > 0.f)
+    {
+        tx = dx / length * 0.5f;
+        ty = dy / length * 0.5f;
+    }
+    float nx = -ty;
+    float ny = tx;
 
-    gVertexArray[1].positions[0] = X2;
-    gVertexArray[1].positions[1] = Y2;
-    gVertexArray[1].positions[2] = 0.f;
+    float corners[4][2] = {
+        { X1 - tx + nx, Y1 - ty + ny },
+        { X2 + tx + nx, Y2 + ty + ny },
+        { X2 + tx - nx, Y2 + ty - ny },
+        { X1 - tx - nx, Y1 - ty - ny },
+    };
 
-    gVertexArray[0].color[0] = gVertexArray[1].color[0] = (finalColor & 0xFF) / 256.f;
-    gVertexArray[0].color[1] = gVertexArray[1].color[1] = ((finalColor >> 8) & 0xFF) / 256.f;
-    gVertexArray[0].color[2] = gVertexArray[1].color[2] = ((finalColor >> 16) & 0xFF) / 256.f;
-    gVertexArray[0].color[3] = gVertexArray[1].color[3] = ((finalColor >> 24) & 0xFF) / 256.f;
+    for (int i = 0; i < 4; i++)
+    {
+        gVertexArray[i].positions[0] = corners[i][0];
+        gVertexArray[i].positions[1] = corners[i][1];
+        gVertexArray[i].positions[2] = 0.f;
+
+        gVertexArray[i].color[0] = (finalColor & 0xFF) / 256.f;
+        gVertexArray[i].color[1] = ((finalColor >> 8) & 0xFF) / 256.f;
+        gVertexArray[i].color[2] = ((finalColor >> 16) & 0xFF) / 256.f;
+        gVertexArray[i].color[3] = ((finalColor >> 24) & 0xFF) / 256.f;
+    }
 
     {
         bgfx::VertexLayout layout;
@@ -1360,20 +1379,18 @@ void drawLineGL(s16 X1, s16 Y1, s16 X2, s16 Y2, u32 finalColor)
 
         bgfx::TransientVertexBuffer vertexBuffer;
         bgfx::TransientIndexBuffer indexBuffer;
-        bgfx::allocTransientBuffers(&vertexBuffer, layout, 2, &indexBuffer, 2);
+        bgfx::allocTransientBuffers(&vertexBuffer, layout, 4, &indexBuffer, 6);
 
-        u16 triVertexOrder[6] = { 0, 1 };
+        u16 triVertexOrder[6] = { 0, 1, 2, 0, 2, 3 };
 
-        memcpy(vertexBuffer.data, &gVertexArray[0], sizeof(gVertexArray[0]) * 2);
-        memcpy(indexBuffer.data, triVertexOrder, 2 * 2);
+        memcpy(vertexBuffer.data, &gVertexArray[0], sizeof(gVertexArray[0]) * 4);
+        memcpy(indexBuffer.data, triVertexOrder, 6 * 2);
 
         bgfx::setState(0 | BGFX_STATE_WRITE_RGB
             | BGFX_STATE_WRITE_A
             | BGFX_STATE_WRITE_Z
             | BGFX_STATE_DEPTH_TEST_LEQUAL
-            | BGFX_STATE_CULL_CW
             | BGFX_STATE_MSAA
-            | BGFX_STATE_PT_LINES
         );
 
         bgfx::setVertexBuffer(0, &vertexBuffer);

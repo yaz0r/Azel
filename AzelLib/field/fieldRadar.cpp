@@ -89,28 +89,6 @@ void createPaletteFadeTask(p_workArea parent, void* pal1, void* pal2, s32 durati
 u32 isDragonBoostAvailable();
 u32 isDragonBoostLocked();
 
-// VDP1 line draw command
-static void lineDraw(u16 mode, s16* coords, u16 color, fixedPoint depth)
-{
-    s_vdp1Command& vdp1WriteEA = *graphicEngineStatus.m14_vdp1Context[0].m0_currentVdp1WriteEA;
-    vdp1WriteEA.m0_CMDCTRL = 0x1006;
-    vdp1WriteEA.m4_CMDPMOD = mode | 0x400;
-    vdp1WriteEA.m6_CMDCOLR = color;
-    vdp1WriteEA.mC_CMDXA = coords[0];
-    vdp1WriteEA.mE_CMDYA = -coords[1];
-    vdp1WriteEA.m10_CMDXB = coords[2];
-    vdp1WriteEA.m12_CMDYB = -coords[3];
-
-    fixedPoint computedDepth = depth * graphicEngineStatus.m405C.m38_oneOverFarClip;
-    graphicEngineStatus.m14_vdp1Context[0].m20_pCurrentVdp1Packet->m4_bucketTypes = computedDepth.getInteger();
-    graphicEngineStatus.m14_vdp1Context[0].m20_pCurrentVdp1Packet->m6_vdp1EA = &vdp1WriteEA;
-    graphicEngineStatus.m14_vdp1Context[0].m20_pCurrentVdp1Packet++;
-
-    graphicEngineStatus.m14_vdp1Context[0].m1C += 1;
-    graphicEngineStatus.m14_vdp1Context[0].m0_currentVdp1WriteEA++;
-    graphicEngineStatus.m14_vdp1Context[0].mC += 1;
-}
-
 // Speed dot sprite params: {CMDSRCA offset, CMDSIZE, CMDCOLR offset}
 struct sSpeedDotParams {
     s16 m_cmdsrca;

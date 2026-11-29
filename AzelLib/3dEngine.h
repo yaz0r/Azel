@@ -108,3 +108,6 @@ s32 transformVecGetY(const sVec3_FP& vec, const sMatrix4x3& mat);
 fixedPoint transformByMatrixRow2(const sVec3_FP& r4);
 
 fixedPoint MulVec2(const sVec2_FP& r4, const sVec2_FP& r5);
+
+void lineDraw(u16 mode, s16* coords, u16 color, fixedPoint depth);
+void drawProjectedLine(std::array<sVec3_FP, 2>& line, u16 color, s32 depth);
