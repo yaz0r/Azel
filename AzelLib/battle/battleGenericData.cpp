@@ -8,6 +8,7 @@ const std::vector<quadColor> BTL_GenericData::m60AE43C = { {0x83FF, 0x83FF, 0x83
 sLaserData BTL_GenericData::mLaserData;
 sLaserData BTL_GenericData::mBoltLaserData0;
 sLaserData BTL_GenericData::mBoltLaserData1;
+sLaserData BTL_GenericData::mBoltLaserData2;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a7848_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a8b0c_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a8c24_animatedQuad;
@@ -17,6 +18,7 @@ std::vector<sVdp1Quad> BTL_GenericData::m_0x60a9120_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60ae454_animatedQuad;
 quadColor BTL_GenericData::m_0x60ad80a_gouraudColors;
 quadColor BTL_GenericData::m_0x60ad4f6_gouraudColors;
+quadColor BTL_GenericData::m_0x60ad792_gouraudColors;
 std::vector<std::vector<sVdp1Quad>> BTL_GenericData::m_0x60abef4_animatedQuads;
 
 BTL_GenericData* g_BTL_GenericData = nullptr;
@@ -80,6 +82,7 @@ BTL_GenericData::BTL_GenericData() : sSaturnMemoryFile("BTL_A3.PRG")
     parseLaserData(mLaserData, getSaturnPtr(0x60adce4));
     parseLaserData(mBoltLaserData0, getSaturnPtr(0x060acb74));
     parseLaserData(mBoltLaserData1, getSaturnPtr(0x060acb98));
+    parseLaserData(mBoltLaserData2, getSaturnPtr(0x060acbbc));
 
     m_0x60a7848_animatedQuad = initVdp1Quad(getSaturnPtr(0x60a7848));
     m_0x60a8b0c_animatedQuad = initVdp1Quad(getSaturnPtr(0x60a8b0c));
@@ -97,6 +100,11 @@ BTL_GenericData::BTL_GenericData() : sSaturnMemoryFile("BTL_A3.PRG")
         sSaturnPtr colorPtr = getSaturnPtr(0x060ad4f6);
         for (int i = 0; i < 4; i++)
             m_0x60ad4f6_gouraudColors[i] = readSaturnU16(colorPtr + i * 2);
+    }
+    {
+        sSaturnPtr colorPtr = getSaturnPtr(0x060ad792);
+        for (int i = 0; i < 4; i++)
+            m_0x60ad792_gouraudColors[i] = readSaturnU16(colorPtr + i * 2);
     }
 
     // TODO: figure out how many there are (at least 9)

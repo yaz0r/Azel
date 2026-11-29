@@ -239,15 +239,14 @@ static void sHitSparkTask_Update(sHitSparkTask* pThis)
             0);
     }
 
-    pThis->m48_countdown--;
-    if (pThis->m48_countdown < 0)
+    if (pThis->m48_countdown-- < 0)
     {
         pThis->getTask()->markFinished();
     }
 }
 
 // BTL_A3::060a32b2
-static sHitSparkTask* createHitSparkTask(s_workAreaCopy* pParent, npcFileDeleter* pFileBundle, const std::vector<sVdp1Quad>* pVdp1Quad, sVec3_FP* pPos, s32 radius, s16 spawnInterval, u16 countdown, const quadColor* pGouraudColors)
+sHitSparkTask* createHitSparkTask(s_workAreaCopy* pParent, npcFileDeleter* pFileBundle, const std::vector<sVdp1Quad>* pVdp1Quad, sVec3_FP* pPos, s32 radius, s16 spawnInterval, u16 countdown, const quadColor* pGouraudColors)
 {
     static const sHitSparkTask::TypedTaskDefinition definition = {
         nullptr,

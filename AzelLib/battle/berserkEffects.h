@@ -27,6 +27,8 @@ void berserk_createPlasmaSwarm(s_battleEngine* pThis);
 void berserk_createBerserkerRage(s_battleEngine* pThis, s32 attackType, sVec3_FP* pHotpoint);
 
 // BTL_A3::060a3416
+struct sHitSparkTask;
+sHitSparkTask* createHitSparkTask(s_workAreaCopy* pParent, npcFileDeleter* pFileBundle, const std::vector<sVdp1Quad>* pVdp1Quad, sVec3_FP* pPos, s32 radius, s16 spawnInterval, u16 countdown, const quadColor* pGouraudColors);
 p_workArea createParticleCloudTask(s_workAreaCopy* pParent, npcFileDeleter* pFileBundle, const std::vector<sVdp1Quad>* pVdp1Quad, sVec3_FP* pPosition, s32 size, s16 spawnInterval, u16 countdown, const quadColor* pGouraudColors);
 
 // BTL_A3::0608f100 - Laser Storm
