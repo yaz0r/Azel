@@ -473,11 +473,13 @@ static void repairBit_spawnEffect_06056b90(p_workArea parent,
     createSiblingTaskWithArg<sRepairBitFormationEffectTask>(parent, pArg, &td);
 }
 
-// 060595a2 - sets up a terminal scene-particle descriptor from a palette
-// snapshot (calls FUN_0607c18e / FUN_0607c120), then the caller adds the
-// quad-list pointer and tail-calls spawnParticleProjected. The
-// descriptor slot layout beyond m8_pQuadData isn't yet mapped, so the
-// preparation is stubbed.
+// 06059568 - debris ground-hit callback
+static void repairBit_debrisGroundHitCallback(p_workArea /*pDebrisTask*/, sVec3_FP* /*pPosition*/)
+{
+    Unimplemented();
+}
+
+// 060595a2 - scatter the repair bit's pieces towards the tower
 static void repairBit_setupTerminalSpawn_060595a2(sRepairBit* pThis,
                                                            sParticleSpawnConfig* /*pDesc*/)
 {
@@ -491,6 +493,7 @@ static void repairBit_setupTerminalSpawn_060595a2(sRepairBit* pThis,
 
     params.m10_pPosition = &pThis->m14_currentPos;
     params.m14_pRotation = &pThis->m38_rotation;
+    params.m40_groundHitCallback = &repairBit_debrisGroundHitCallback;
     params.m0_gravity = fixedPoint(0xdc);
     params.m4_bounce = fixedPoint((s32)0xffffffff);
     params.mC_randomMask = fixedPoint(0x7fffff);

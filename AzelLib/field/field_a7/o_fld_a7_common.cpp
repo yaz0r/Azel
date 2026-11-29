@@ -932,14 +932,15 @@ static void a7EnvEntity60_SpawnExplosion(sA7EnvEntity60* pThis)
     params.m4_bounce = fixedPoint((s32)0xffffffff);
     params.mC_randomMask = fixedPoint(0xffffff);
     params.m8_spread = MTH_Mul(params.m8_spread, fixedPoint(0x40000));
+    params.m40_groundHitCallback = &a7EnvEntity60_debrisDrawCallback;
     params.m3C_scale = fixedPoint(pThis->m20_scale);
     params.m_pBundle = pBundle;
 
     createDebrisScatterTask((p_workArea)pThis, &params, false);
 }
 
-// 0605e0ec - debris draw callback: spawn a projected scene particle at randomized position
-static void a7EnvEntity60_debrisDrawCallback(p_workArea /*pDebrisTask*/, sVec3_FP* pPosition)
+// 0605e088 - spawn a projected scene particle near the position
+static void a7EnvEntity60_spawnDebrisParticle(sVec3_FP* pPosition)
 {
     sVec3_FP vel = {};
     sVec3_FP pos;
@@ -954,6 +955,12 @@ static void a7EnvEntity60_debrisDrawCallback(p_workArea /*pDebrisTask*/, sVec3_F
     desc.m8_pQuadData = a7GetOrParseQuadList(gFLD_A7->getSaturnPtr(0x060804E4));
 
     spawnParticleProjected(pManager, &desc, &pos, &vel);
+}
+
+// 0605e0ec - debris ground-hit callback
+static void a7EnvEntity60_debrisDrawCallback(p_workArea /*pDebrisTask*/, sVec3_FP* pPosition)
+{
+    a7EnvEntity60_spawnDebrisParticle(pPosition);
 }
 
 // 0605E768
