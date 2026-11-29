@@ -111,7 +111,7 @@ void BTL_A3_BaldorFormation_Update(BTL_A3_BaldorFormation* pThis)
         case 2:
             for (int i = 0; i < pThis->m12_formationSize; i++)
             {
-                if ((pThis->m4_formationData[i].m48 & 1) != 0) {
+                if ((pThis->m4_formationData[i].m48 & 2) != 0) {
                     return;
                 }
             }

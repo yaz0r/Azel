@@ -2682,6 +2682,7 @@ void sEnemyAttackCamera_init(sEnemyAttackCamera* pThis)
     case 5:
         attackCamera2(&pThis->m4);
         attackCamera3(&pThis->m34, 0);
+        break;
     case 4:
         attackCamera4(&pThis->m4);
         attackCamera3(&pThis->m34, 0);
@@ -2783,6 +2784,10 @@ void sEnemyAttackCamera_update(sEnemyAttackCamera* pThis)
             battleEngineSub1_UpdateSub2(&gBattleManager->m10_battleOverlay->m4_battleEngine->m418, gBattleManager->m10_battleOverlay->m18_dragon->m8_position, pThis->m4, pThis->m10_rotation1);
             battleEngineSub1_UpdateSub2(&gBattleManager->m10_battleOverlay->m4_battleEngine->m424, gBattleManager->m10_battleOverlay->m18_dragon->m8_position, pThis->m34, pThis->m40_rotation2);
             break;
+        case 6:
+            battleEngineSub1_UpdateSub2(&gBattleManager->m10_battleOverlay->m4_battleEngine->m418, gBattleManager->m10_battleOverlay->m4_battleEngine->mC_battleCenter, pThis->m4, pThis->m10_rotation1);
+            battleEngineSub1_UpdateSub2(&gBattleManager->m10_battleOverlay->m4_battleEngine->m424, gBattleManager->m10_battleOverlay->m4_battleEngine->mC_battleCenter, pThis->m34, pThis->m40_rotation2);
+            break;
         case 7:
             if (pThis->m58 < 0x1E)
             {
@@ -2792,7 +2797,7 @@ void sEnemyAttackCamera_update(sEnemyAttackCamera* pThis)
             {
                 if (pThis->m58 < 0x5A)
                 {
-                    pThis->m34 = MTH_Mul(FP_Div(0x54 - pThis->m58, 0x3C), pThis->m28);
+                    pThis->m34 = MTH_Mul(FP_Div(0x5A - pThis->m58, 0x3C), pThis->m28);
                 }
                 else
                 {
@@ -2822,7 +2827,7 @@ void sEnemyAttackCamera_update(sEnemyAttackCamera* pThis)
             {
                 if (pThis->m58 < 0x5A)
                 {
-                    pThis->m34 = MTH_Mul(FP_Div(0x54 - pThis->m58, 0x3C), pThis->m28);
+                    pThis->m34 = MTH_Mul(FP_Div(0x5A - pThis->m58, 0x3C), pThis->m28);
                 }
                 else
                 {
