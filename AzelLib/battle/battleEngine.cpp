@@ -711,6 +711,7 @@ void battleEngine_Init(s_battleEngine* pThis, sSaturnPtr overlayBattleData)
     pThis->m484.fill(-1);
 }
 
+// BTL_A3::06065344
 void battleEngine_UpdateSub1Sub0(s32 param_1)
 {
     if (param_1 > 100)
@@ -722,7 +723,7 @@ void battleEngine_UpdateSub1Sub0(s32 param_1)
         param_1 = 0;
     }
 
-    gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m0 = setDividend(gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m2 * 65536, param_1 * 65536, 0x640000);
+    gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m0 = (s16)((u32)setDividend(gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m2 * 65536, param_1 * 65536, 0x640000) >> 16);
 }
 
 void battleEngine_UpdateSub1(int bitMask)
@@ -738,7 +739,7 @@ void battleEngine_UpdateSub1(int bitMask)
             pBattleEngine->m3B1++;
 
             sSaturnPtr pData = readSaturnEA(gCurrentBattleOverlay->getEncounterDataTable() + gBattleManager->m4_previousBattleOverlayId * 4);
-            if (readSaturnU32(pData) == 0)
+            if (pData.m_offset == 0)
             {
                 gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m2 = 150;
                 battleEngine_UpdateSub1Sub0(0);
@@ -746,7 +747,7 @@ void battleEngine_UpdateSub1(int bitMask)
             else
             {
                 gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m2 = readSaturnS16(pData + gBattleManager->m8_previousSubBattleId * 0x10 + 2);
-                battleEngine_UpdateSub1Sub0(readSaturnS8(pData + gBattleManager->m8_previousSubBattleId * 0x10 + 8 + gBattleManager->m10_battleOverlay->m4_battleEngine->m27C_dragonMovementInterpolator1.m50));
+                battleEngine_UpdateSub1Sub0(readSaturnU8(pData + gBattleManager->m8_previousSubBattleId * 0x10 + 8 + (u8)gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant));
             }
         }
         iVar7++;

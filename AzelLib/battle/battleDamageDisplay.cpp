@@ -1,6 +1,9 @@
 #include "PDS.h"
 #include "battleDamageDisplay.h"
 #include "battleTargetable.h"
+#include "battleGenericData.h"
+#include "kernel/graphicalObject.h"
+#include "kernel/vdp1Allocator.h"
 
 // Task for displaying enemy/dragon damage numbers.
 // Separate from sDamageNumber (battleDamageNumber.cpp) - uses different font/color VDP1 tables.
@@ -136,12 +139,54 @@ static void damageDisplay_update(sDamageDisplayTask* pThis)
         pThis->m40_offsetY++;
 }
 
+// BTL_A3::0605bcdc
+static void damageDisplay_drawDigits(s16* pPosition, const char* pDigits, s16* pSize, u16 vdp1Base, sSaturnPtr colors, s32 fontMode)
+{
+    s16 x = pPosition[0];
+    sSaturnPtr glyph;
+    while (*pDigits != 0)
+    {
+        if (fontMode == 0)
+        {
+            glyph = g_BTL_GenericData->getSaturnPtr(0x060b1f7c) + (*pDigits - '0') * 0xC;
+        }
+        else if (fontMode == 1)
+        {
+            glyph = g_BTL_GenericData->getSaturnPtr(0x060b1f04) + (*pDigits - '0') * 0xC;
+        }
+        s_vdp1Command& cmd = *graphicEngineStatus.m14_vdp1Context[0].m0_currentVdp1WriteEA;
+        cmd.m0_CMDCTRL = 0x1001;
+        cmd.m4_CMDPMOD = 0x48C;
+        cmd.m6_CMDCOLR = readSaturnU16(glyph + 6) + vdp1Base;
+        cmd.mC_CMDXA = x;
+        cmd.mE_CMDYA = -pPosition[1];
+        cmd.m14_CMDXC = pSize[0] + x - 1;
+        cmd.m16_CMDYC = (pSize[1] - pPosition[1]) - 1;
+        cmd.m8_CMDSRCA = readSaturnU16(glyph + 2) + vdp1Base;
+        cmd.mA_CMDSIZE = readSaturnU16(glyph + 8);
+        pDigits++;
+        s32 colorIndex = (s32)(graphicEngineStatus.m14_vdp1Context[0].m10 - graphicEngineStatus.m14_vdp1Context[0].m14->begin());
+        quadColor& outputColor = *(graphicEngineStatus.m14_vdp1Context[0].m10++);
+        for (int i = 0; i < 4; i++)
+        {
+            outputColor[i] = readSaturnU16(colors + i * 2);
+        }
+        cmd.m1C_CMDGRA = colorIndex;
+        x += pSize[0];
+        graphicEngineStatus.m14_vdp1Context[0].m20_pCurrentVdp1Packet->m4_bucketTypes = 0;
+        graphicEngineStatus.m14_vdp1Context[0].m20_pCurrentVdp1Packet->m6_vdp1EA = &cmd;
+        graphicEngineStatus.m14_vdp1Context[0].m0_currentVdp1WriteEA++;
+        graphicEngineStatus.m14_vdp1Context[0].m20_pCurrentVdp1Packet++;
+        graphicEngineStatus.m14_vdp1Context[0].m1C += 1;
+        graphicEngineStatus.m14_vdp1Context[0].mC += 1;
+    }
+}
+
 // BTL_A3::0605c0de
 static void damageDisplay_draw(sDamageDisplayTask* pThis)
 {
-    // Renders digits using font tables at 060b1f7c (mode 0) / 060b1f04 (mode 1)
-    // and color table at 060b1ff4 via graphicEngineStatus.vdp1Context_Master
-    Unimplemented();
+    damageDisplay_drawDigits(&pThis->m2E_screenX, pThis->m24_digits, &pThis->m32_currentWidth, dramAllocatorEnd[0].mC_fileBundle->m4_vd1Allocation->m4_vdp1Memory,
+        g_BTL_GenericData->getSaturnPtr(0x060b1ff4) + pThis->m42_colorType * 8, pThis->m44_animMode);
 }
 
 // BTL_A3::0605bec4

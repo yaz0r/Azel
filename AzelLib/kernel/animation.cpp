@@ -727,9 +727,17 @@ void modelMode0_rotation(s_3dModel* p3dModel)
     }
 }
 
-void modelMode0_scale(s_3dModel*)
+// 060220b8
+void modelMode0_scale(s_3dModel* p3dModel)
 {
-    PDS_unimplemented("modelMode0_scale");
+    std::vector<sPoseData>& pPoseData = p3dModel->m2C_poseData;
+    for (int i = 0; i < p3dModel->m12_numBones; i++)
+    {
+        const sAnimationData::sTrackHeader& r6 = p3dModel->m30_pCurrentAnimation->m8_trackHeader[i];
+        pPoseData[i].m18_scale[0] = r6.m14_trackData[6][p3dModel->m10_currentAnimationFrame] * 0x10;
+        pPoseData[i].m18_scale[1] = r6.m14_trackData[7][p3dModel->m10_currentAnimationFrame] * 0x10;
+        pPoseData[i].m18_scale[2] = r6.m14_trackData[8][p3dModel->m10_currentAnimationFrame] * 0x10;
+    }
 }
 
 
