@@ -82,7 +82,7 @@ static void drawLightningSegment(std::array<sVec3_FP, 2>& segment, u16 color)
 }
 
 // BTL_A3::060689e4
-static void drawLightningArc(sVec3_FP* pStart, sVec3_FP* pEnd, u32 numSubdivisionsLog2, s32 jitter, u16 color)
+void drawLightningArc(sVec3_FP* pStart, sVec3_FP* pEnd, u32 numSubdivisionsLog2, s32 jitter, u16 color)
 {
     sVec3_FP step;
     step[0] = (s32)rotateRightR0ByR1((*pEnd)[0] - (*pStart)[0], numSubdivisionsLog2);

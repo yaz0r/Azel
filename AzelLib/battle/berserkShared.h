@@ -30,6 +30,7 @@ u8 fpToColorByte(fixedPoint v);
 
 // 060073f8 - scale base damage by dragon SPR stat
 s16 computeSprScaledDamage(s16 baseDamage);
+s16 berserkLookupHealAmount(s16 berserkId); // 06007432
 
 // BTL_A3::0608d7f0 - compute berserk base damage scaled by SPR
 s16 phantomSlasher_getBaseDamage(s16 baseDamage);
@@ -45,3 +46,19 @@ sVec3_FP randomSphericalOffset(s32 maxRadius);
 
 // BTL_A3::060a2efc - init per-quadrant camera altitude deltas
 void initPerQuadrantCameraAltitude(s32* pOut);
+
+struct sBeamTrail
+{
+    sVec3_FP* m0_pSegments;
+    s32 m4_numSegments;
+    s32 m8_activeCount;
+    s32 mC_growthStep;
+    sSaturnPtr m10_config;
+    u16 m14_vdp1Param;
+    // size 0x18
+};
+
+void laserBerserk_shiftTrailSegments(sBeamTrail* pTrail, sVec3_FP* pNewPos, sVec3_FP* pAutoScroll); // BTL_A3::0609d57c
+void laserBerserk_initTrailBuffer(sBeamTrail* pTrail, p_workArea pParent, sVec3_FP* pInitPos, u16 vdp1Param, sSaturnPtr config); // BTL_A3::0609d4dc
+void laserBerserk_drawTrail(sBeamTrail* pTrail); // BTL_A3::0609d778
+void laserBerserk_pushTrailSegment(sBeamTrail* pTrail, sVec3_FP* pNewPos); // BTL_A3::0609d60e

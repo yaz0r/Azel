@@ -975,6 +975,7 @@ u32 setupModelAnimation(s_3dModel* pModel, sAnimationData* pAnimation)
     assert(0);
 }
 
+// 06021882
 void setAnimationFrame(s_3dModel* r4, s32 r5)
 {
     if (!(r4->mA_animationFlags & 0x38))

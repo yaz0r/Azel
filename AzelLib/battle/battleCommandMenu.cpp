@@ -534,7 +534,7 @@ s32 BattleCommandMenu_PopulateSubMenu(sBattleCommandMenu* pThis)
         for (int i=0; i<0x22; i++)
         {
             pThis->m114_berserkList[i].m0_itemIndex = eItems::m0_dummy;
-            pThis->m114_berserkList[i].m2 = 0;
+            pThis->m114_berserkList[i].m2 = 1;
         }
         // for each class types
         for (int classType = 0; classType < 6; classType++)

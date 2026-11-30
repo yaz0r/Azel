@@ -15,7 +15,7 @@ void berserk_createCleansingWave(s_battleEngine* pThis);
 void berserk_createDragonPhoenix(s_battleEngine* pThis);
 
 // BTL_A3::0607df10 - Plasma Vortex
-void berserk_createPlasmaVortex(s_battleEngine* pThis);
+void berserk_createPlasmaVortex(p_workArea pParent, s32 attackType);
 
 // BTL_A3::06091998 - Lightning Storm
 void berserk_createLightningStorm(s_battleEngine* pThis);
@@ -47,3 +47,5 @@ void berserk_createVengeanceOrbsShield(s_battleEngine* pThis);
 void berserk_createAstralPhantomsShield(s_battleEngine* pThis);
 p_workArea useItem_applyHealing(s_battleEngine* pThis, u8 kind);
 p_workArea sGunShotTask_UpdateSub3(p_workArea pParent, struct npcFileDeleter* pBundle, const std::vector<struct sVdp1Quad>* pQuad, sVec3_FP* pPosition, s32 radius, s16 interval, s16 duration);
+p_workArea createHealVisualEffect(p_workArea pParent, sSaturnPtr effectData, sVec3_FP* pPosition, s32 radius, s32 numOrbitalPoints, s32 numParticles, s32 param7, s32 finishAttack);
+void drawLightningArc(sVec3_FP* pStart, sVec3_FP* pEnd, u32 numSubdivisionsLog2, s32 jitter, u16 color);

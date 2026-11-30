@@ -29,6 +29,9 @@
 #include "kernel/fileBundle.h"
 #include "itemVisualEffect.h"
 #include "berserkEffects.h"
+#include "kernel/animation.h"
+#include "battleDebris.h"
+#include "berserkShared.h"
 #include "battleDamageDisplay.h"
 #include "kernel/fade.h"
 #include "interpolators/FPInterpolator.h"
@@ -3440,77 +3443,6 @@ static void refreshBattleGaugeAfterHeal()
     }
 }
 
-// BTL_A3::0608ca18
-struct sHealVisualEffectTask : public s_workAreaTemplateWithCopy<sHealVisualEffectTask>
-{
-    s16 m2C_frameCounter;
-    s32 m34_setM100;
-    // size 0x38
-};
-
-// BTL_A3::0608cd6c (simplified - particle movement and rendering stubbed)
-static void sHealVisualEffectTask_Update(sHealVisualEffectTask* pThis)
-{
-    pThis->m2C_frameCounter++;
-    if (pThis->m2C_frameCounter >= 0x46)
-    {
-        pThis->getTask()->markFinished();
-        return;
-    }
-
-    // Original consumes 6 randomNumber() calls per frame (every 0x1F frames per particle)
-    // Approximation: consume a few per frame to keep RNG roughly in sync
-    if ((pThis->m2C_frameCounter & 0x1F) == 0)
-    {
-        randomNumber(); randomNumber(); randomNumber();
-        randomNumber(); randomNumber(); randomNumber();
-    }
-
-    if (pThis->m34_setM100 == 1 && pThis->m2C_frameCounter == 0x3C)
-    {
-        gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m100_attackAnimationFinished = 1;
-    }
-}
-
-// BTL_A3::0608d4c8 (draw - particle rendering)
-static void sHealVisualEffectTask_Draw(sHealVisualEffectTask* pThis)
-{
-    Unimplemented();
-}
-
-// BTL_A3::0608ca18
-static void createHealVisualEffect(s_battleEngine* pEngine, sSaturnPtr effectData, sVec3_FP* pPosition, s32 param4, s32 numParticleTypes, s32 numParticlesPerType, s32 param7, s32 param8)
-{
-    static const sHealVisualEffectTask::TypedTaskDefinition definition = {
-        nullptr,
-        &sHealVisualEffectTask_Update,
-        &sHealVisualEffectTask_Draw,
-        nullptr,
-    };
-
-    sHealVisualEffectTask* pNewTask = createSubTaskWithCopy<sHealVisualEffectTask>(pEngine, &definition);
-    if (pNewTask == nullptr)
-    {
-        gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m100_attackAnimationFinished = 1;
-        return;
-    }
-
-    pNewTask->m2C_frameCounter = 0;
-    pNewTask->m34_setM100 = param8;
-
-    // Consume randomNumber() calls from particle initialization to keep RNG in sync
-    // Original: numParticlesPerType * (numParticleTypes * 10 + 3) calls
-    for (s32 i = 0; i < numParticlesPerType; i++)
-    {
-        for (s32 j = 0; j < numParticleTypes; j++)
-        {
-            randomNumber(); randomNumber(); randomNumber(); randomNumber(); randomNumber();
-            randomNumber(); randomNumber(); randomNumber(); randomNumber(); randomNumber();
-        }
-        randomNumber(); randomNumber(); randomNumber();
-    }
-}
-
 struct sStatusCureEffectTask : public s_workAreaTemplateWithCopy<sStatusCureEffectTask>
 {
     s16 m8_frameCounter;
@@ -3716,12 +3648,188 @@ static p_workArea useItem_applyWeaponEffect(s16 itemId)
     return (p_workArea)1; // non-null signals success
 }
 
+struct sShieldSphereTask : public s_workAreaTemplateWithCopy<sShieldSphereTask>
+{
+    sVec3_FP mC_position;
+    sVec3_FP m18_rotation;
+    s_3dModel m88_model;
+    u8 mE4_state;
+    sVec3_FP* mE8_pPosition;
+    // size 0x128
+};
+
+// BTL_A3::06085644
+static void sShieldSphereTask_Update(sShieldSphereTask* pThis)
+{
+    pThis->mC_position = *pThis->mE8_pPosition;
+    s32 numFrames = (pThis->m88_model.m30_pCurrentAnimation == nullptr) ? 0 : pThis->m88_model.m30_pCurrentAnimation->m4_numFrames;
+    if (pThis->mE4_state == 0)
+    {
+        if ((s16)pThis->m88_model.m16_previousAnimationFrame < numFrames - 1)
+        {
+            stepAnimation(&pThis->m88_model);
+        }
+        else
+        {
+            pThis->getTask()->markFinished();
+        }
+    }
+    else if (pThis->mE4_state == 1)
+    {
+        setAnimationFrame(&pThis->m88_model, numFrames >> 1);
+        sVec3_FP velocityRandom(0x3FF, 0x3FF, 0x3FF);
+        createBoneDebrisExplosion((s_workAreaCopy*)dramAllocatorEnd[0].mC_fileBundle, &pThis->m88_model, &pThis->mC_position, &pThis->m18_rotation,
+            &gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta, &velocityRandom, -0x2C, nullptr, 0, 0x1FFFFF, 0, 0x10000, 0x3C);
+        velocityRandom = sVec3_FP(0x7FF, 0x7FF, 0x7FF);
+        createBoneDebrisExplosion((s_workAreaCopy*)dramAllocatorEnd[0].mC_fileBundle, &pThis->m88_model, &pThis->mC_position, &pThis->m18_rotation,
+            &gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta, &velocityRandom, -0x2C, nullptr, 0, 0x1FFFFF, 0, 0x10000, 0x3C);
+        pThis->getTask()->markFinished();
+    }
+}
+
+// BTL_A3::060857b0
+static void sShieldSphereTask_Draw(sShieldSphereTask* pThis)
+{
+    pushCurrentMatrix();
+    translateCurrentMatrix(&pThis->mC_position);
+    rotateCurrentMatrixYXZ(&pThis->m18_rotation);
+    pThis->m88_model.m18_drawFunction(&pThis->m88_model);
+    popMatrix();
+}
+
+struct sShieldTask : public s_workAreaTemplateWithCopy<sShieldTask>
+{
+    sVec3_FP mC_position;
+    s32 mDC_scale;
+    u8 mE4_state;
+    sVec3_FP* mE8_pPosition;
+    s16 mEC_timer;
+    s16 mEE;
+    s16 mF0_counter;
+    s16 mF2_period;
+    // size 0x128
+};
+
+// BTL_A3::060855a4
+static void shield_createSphere(sShieldTask* pThis, sVec3_FP* pPosition)
+{
+    static const sShieldSphereTask::TypedTaskDefinition definition = {
+        nullptr,
+        &sShieldSphereTask_Update,
+        &sShieldSphereTask_Draw,
+        nullptr,
+    };
+
+    sShieldSphereTask* pNewTask = createSiblingTaskWithCopy<sShieldSphereTask>(pThis, &definition);
+    if (pNewTask == nullptr)
+    {
+        return;
+    }
+    pNewTask->m0_fileBundle = dramAllocatorEnd[0].mC_fileBundle->m0_fileBundle;
+    s_fileBundle* pBundle = pNewTask->m0_fileBundle;
+    if (!init3DModelRawData(pNewTask, &pNewTask->m88_model, 0, pBundle, 4, pBundle->getAnimation(0x9C),
+        pBundle->getStaticPose(0x90, pBundle->getModelHierarchy(4)->countNumberOfBones()), nullptr, nullptr))
+    {
+        pNewTask->getTask()->markFinished();
+    }
+    stepAnimation(&pNewTask->m88_model);
+    pNewTask->mE8_pPosition = pPosition;
+    playSystemSoundEffect(0x11);
+    if ((gBattleManager->m10_battleOverlay->m18_dragon->m1C0_statusModifiers & 0x400) == 0)
+    {
+        pNewTask->mE4_state = 1;
+    }
+    else
+    {
+        pNewTask->mE4_state = 0;
+    }
+}
+
+// BTL_A3::060853a4
+static void sShieldTask_Update(sShieldTask* pThis)
+{
+    s_battleDragon* pDragon = gBattleManager->m10_battleOverlay->m18_dragon;
+    pThis->mC_position = *pThis->mE8_pPosition;
+    if (pThis->mE4_state < 2)
+    {
+        if ((pThis->mF0_counter == 0) || (pThis->mF0_counter == 5))
+        {
+            shield_createSphere(pThis, pThis->mE8_pPosition);
+        }
+        pThis->mF0_counter++;
+        if (pThis->mF2_period <= pThis->mF0_counter)
+        {
+            pThis->mF0_counter = 0;
+        }
+    }
+
+    switch (pThis->mE4_state)
+    {
+    case 0:
+        if (pThis->mDC_scale < 0x10000)
+        {
+            pThis->mDC_scale += 0xCCC;
+        }
+        else
+        {
+            pThis->mDC_scale = 0x10000;
+            pThis->mE4_state++;
+            gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m100_attackAnimationFinished = 1;
+        }
+        break;
+    case 1:
+        if ((pDragon->m1C0_statusModifiers & 0x400) == 0)
+        {
+            pDragon->m8C.m4C = 0x1000;
+            pDragon->m1EC_shieldDuration = 0;
+            shield_createSphere(pThis, pThis->mE8_pPosition);
+            pThis->getTask()->markFinished();
+        }
+        else if (battleEngine_isPlayerTurnActive() != 1)
+        {
+            pDragon->m1EC_shieldDuration--;
+            if (pDragon->m1EC_shieldDuration < 1)
+            {
+                pDragon->m8C.m4C = 0x1000;
+                pDragon->m1C0_statusModifiers &= ~0x400;
+                pDragon->m1EC_shieldDuration = 0;
+                shield_createSphere(pThis, pThis->mE8_pPosition);
+                pThis->mEC_timer = 0x3C;
+                pThis->mE4_state++;
+            }
+        }
+        break;
+    case 2:
+        pThis->mEC_timer--;
+        if (pThis->mEC_timer < 0)
+        {
+            pThis->getTask()->markFinished();
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 // BTL_A3::060852fc
 static void useItem_applyShieldEffect(s_battleEngine* pThis, sVec3_FP* pPosition)
 {
-    // Creates a shield barrier visual effect around the dragon.
-    // TODO: full 3D shield sphere rendering task (FUN_06031184 creates a 0x128-byte task
-    // with update at LAB_060853a4 that renders the shield sphere for 0x3C frames)
+    sShieldTask* pNewTask = createSiblingTaskFromFunction<sShieldTask>(pThis, &sShieldTask_Update);
+    if (pNewTask == nullptr)
+    {
+        return;
+    }
+    pNewTask->m0_fileBundle = pThis->m0_fileBundle;
+    pNewTask->m4_vd1Allocation = pThis->m4_vd1Allocation;
+    pNewTask->mC_position = sVec3_FP(0, 0, 0);
+    pNewTask->mDC_scale = 0;
+    pNewTask->mE4_state = 0;
+    pNewTask->mE8_pPosition = pPosition;
+    pNewTask->mEC_timer = 0;
+    pNewTask->mEE = 0;
+    pNewTask->mF0_counter = 0;
+    pNewTask->mF2_period = 0x3C;
+    gBattleManager->m10_battleOverlay->m18_dragon->m8C.m4C = 0x5000;
     playSystemSoundEffect(0x11);
 }
 
@@ -4018,7 +4126,7 @@ static void battleEngine_useBerserkApplyEffect(s_battleEngine* pThis)
                 berserk_createLaser(pThis, 1);
                 break;
             case m9B_plasmaVortex:
-                berserk_createPlasmaVortex(pThis);
+                berserk_createPlasmaVortex(pThis, 0);
                 break;
             case m9C_lightningStorm:
                 berserk_createLightningStorm(pThis);
@@ -4080,7 +4188,8 @@ static void battleEngine_useBerserkApplyEffect(s_battleEngine* pThis)
             return;
         }
 
-        if (!berserkBeginAttack(pThis, 1))
+        berserkBeginAttack(pThis, 1);
+        if (pThis->m384_battleModeDelay != 10)
             return;
 
         // Switch on (berserkId - 0x94)
@@ -4113,14 +4222,9 @@ static void battleEngine_useBerserkApplyEffect(s_battleEngine* pThis)
         case 0x17: // 0xAB genesis
         case 0x18: // 0xAC berserker wing
         {
-            // HP heal - amount from lookup table
-            s32 healAmount = setDividend((s32)mainGameState.gameStats.mB8_maxHP << 16, 0x20000, 0x30000);
-            healAmount = (s16)((u32)(healAmount + 0x8000) >> 16);
+            s32 healAmount = berserkLookupHealAmount((s16)berserkId);
             berserkApplyHealEffect(pThis, healAmount, 0);
-            if (berserkId == mAA_healMaxis || berserkId == mAB_genesis || berserkId == mAC_berserkerWing)
-                berserkConsumeBP(pThis, 1);
-            else
-                berserkConsumeBP(pThis, 3);
+            berserkConsumeBP(pThis, 1);
             return;
         }
         case 0x19: // 0xAD recover - cure all status
@@ -4143,7 +4247,7 @@ static void battleEngine_useBerserkApplyEffect(s_battleEngine* pThis)
             s32 healAmount = FP_Div((s32)mainGameState.gameStats.mBA_maxBP << 16, 0x50000);
             healAmount = (s16)((u32)(healAmount + 0x8000) >> 16);
             berserkApplyHealEffect(pThis, healAmount, 1);
-            berserkConsumeBP(pThis, 1);
+            berserkConsumeBP(pThis, 3);
             return;
         }
         case 0x1B: // 0xAF swift wing - defense buff
@@ -4176,7 +4280,6 @@ static void battleEngine_useBerserkApplyEffect(s_battleEngine* pThis)
             return;
         }
         default:
-            pThis->m188_flags.m100_attackAnimationFinished = 1;
             return;
         }
     }

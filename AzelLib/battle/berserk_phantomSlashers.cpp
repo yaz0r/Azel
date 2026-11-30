@@ -25,59 +25,9 @@
 
 
 //=============================================================================
-// FIXME LIST (Ghidra comparison audit 2026-04-03)
-//
-// 1. [CRITICAL] sPhantomSlasherTask_Update (0608156e): Missing end-of-frame
-//    termination logic. After damage processing, Ghidra counts projectiles with
-//    m4_active==0 and calls markFinished when all are inactive. Also increments
-//    m58 each frame and calls markFinished if m58 > 0x14A (330-frame timeout).
-//    Both checks are completely absent -- attack task never self-terminates.
-//
-// 2. [CRITICAL] phantomSlasherProjectile_flyToTarget (06082748) state 0:
-//    Missing 4th randomNumber() call. Ghidra uses separate random angles for
-//    sinCos and cosCos (4 random calls total), but C++ reuses angle3 for both
-//    (only 3 random calls). This desyncs the RNG and changes projectile
-//    trajectories.
-//
-// 3. [HIGH] phantomSlasherProjectile_updateTrails (06083a10): Second arg to
-//    setAnimationFrame reads wrong offset. Ghidra uses *(short*)(param_1+0x6E)
-//    which is offset 0x16 into m58_mainModel (a model-internal field). C++ reads
-//    m1F4_animTimer (offset 0x1F4). Completely wrong source data.
-//
-// 4. [HIGH] berserk_createPhantomSlashers (06080b5c): Camera angle Z for side
-//    quadrants (1/3) with battleType!=6 should use cameraAngleSide.Z (0xFFFF6000
-//    = -0xA000) from DAT_060acdd8+8, but C++ always copies cameraAngleDefault.Z
-//    (0x1E000). Wrong camera angle during side-quadrant berserk attacks.
-//
-// 5. [HIGH] berserk_createPhantomSlashers (06080b5c): Missing m5C_currentFireIndex
-//    random initialization. Ghidra computes MTH_Mul(randomNumber()>>16, numTargets)
-//    and stores to m5C. C++ has TODO comment but no implementation -- projectiles
-//    always start targeting enemy index 0 instead of a random enemy.
-//
-// 6. [HIGH] phantomSlasher_createProjectile (06082540): Ghidra uses
-//    createSubTaskWithCopy (size 0x204) but C++ uses createSubTask. Task type
-//    mismatch may affect task memory layout or copy-chain behavior.
-//
-// 7. [MEDIUM] berserk_createPhantomSlashers (06080b5c) level==3: Ghidra sets
-//    m5E_numTargets to 1 (bytes 0x5E=0, 0x5F=1 big-endian), but C++ sets it
-//    to 0. Affects target-count checks in returnPhase1 and damage loop for
-//    onslaught variant.
-//
-// 8. [MEDIUM] berserk_createPhantomSlashers (06080b5c): Init loop zeroes
-//    fields 0x60-0x6F (two 32-bit writes per iteration, 2 iterations with
-//    stride 8). C++ only partially zeroes m60_hasCameraData[i*4] as single
-//    bytes and redundantly zeroes m64. Fields 0x65-0x67 may retain garbage
-//    before being set later.
-//
-// 9. [LOW] berserk_createPhantomSlashers (06080b5c): Missing debug print calls
-//    vdp2DebugPrintSetPosition(0xd,0xc) and vdp2PrintfSmallFont("no camera data")
-//    in the no-camera-data path. Debug-only, no gameplay impact.
-//
-// 10. [LOW] projMainModelIndex/projTrailModelIndex tables: C++ declares 4 entries
-//     but projectileCountTable only has 3 entries {5,10,15}. Ghidra data at
-//     060acd8c has 4 entries {5,10,15,15}. The clamping logic (level>2?2:level)
-//     produces correct results but the table size is inconsistent.
-//=============================================================================
+// FIXME LIST
+// - phantomSlasher_createProjectile (06082540): Ghidra uses createSubTaskWithCopy (size 0x204), C++ uses createSubTask.
+// - berserk_createPhantomSlashers (06080b5c): missing "no camera data" debug print.
 
 //=============================================================================
 // Phantom Slashers / Wraith Slashers / Onslaught
@@ -122,11 +72,8 @@ struct sPhantomSlasherTask : public s_workAreaTemplate<sPhantomSlasherTask>
     s16 m5A_timer;
     s16 m5C_currentFireIndex;
     s16 m5E_numTargets;
-    s8 m60_hasCameraData[4];  // actually s32 at offset 0x60 -- nonzero if overlay has camera data
-    s8 m64;
-    s8 m65;
-    s8 m66;
-    s8 m67;
+    s32 m60_hasCamera;
+    s32 m64_hasVisual;
     // size 0x68
 };
 
@@ -259,7 +206,9 @@ static void phantomSlasherProjectile_flyToTarget(sPhantomSlasherProjectileTask* 
         u32 rnd3 = randomNumber();
         s32 angle3 = MTH_Mul(rnd3 >> 16, fixedPoint(0x10000000));
         s32 sinCos = MTH_Mul(getSin(((u32)angle3 >> 16) & 0xFFF), cosR);
-        s32 cosCos = MTH_Mul(getCos(((u32)angle3 >> 16) & 0xFFF), cosR);
+        u32 rnd4 = randomNumber();
+        s32 angle4 = MTH_Mul(rnd4 >> 16, fixedPoint(0x10000000));
+        s32 cosCos = MTH_Mul(getCos(((u32)angle4 >> 16) & 0xFFF), cosR);
 
         pThis->m2C_rotAccel = {};
         pThis->m38_rotVelocity = {};
@@ -696,7 +645,7 @@ static void phantomSlasherProjectile_updateTrails(sPhantomSlasherProjectileTask*
             // Trail catches up to current position
             pThis->mA8_trails[i].m0_position = pThis->m20_position;
             pThis->mA8_trails[i].mC_rotation = pThis->m44_rotation;
-            setAnimationFrame(&pThis->mA8_trails[i].m18_model, (s32)pThis->m1F4_animTimer);
+            setAnimationFrame(&pThis->mA8_trails[i].m18_model, (s16)pThis->m58_mainModel.m16_previousAnimationFrame);
         }
         else
         {
@@ -802,11 +751,11 @@ static void sPhantomSlasherTask_Update(sPhantomSlasherTask* pThis);
 // BTL_A3::06082440
 static void sPhantomSlasherTask_Delete(sPhantomSlasherTask* pThis)
 {
-    if (*(s32*)pThis->m60_hasCameraData != 0)
+    if (pThis->m60_hasCamera != 0)
     {
         battleEngine_restoreCameraAfterEnemyAttack();
     }
-    if (pThis->m64 != 0)
+    if (pThis->m64_hasVisual != 0)
     {
         phantomSlasher_restoreVisual();
     }
@@ -823,7 +772,7 @@ void berserk_createPhantomSlashers(s_battleEngine* pThis, u8 level)
         &sPhantomSlasherTask_Delete,
     };
 
-    static const s16 projectileCountTable[] = { 5, 10, 15 }; // BTL_A3::060acd8c
+    static const s16 projectileCountTable[] = { 5, 10, 15, 15 }; // BTL_A3::060acd8c
 
     sPhantomSlasherTask* pNewTask = createSubTask<sPhantomSlasherTask>(pThis, &definition);
     if (pNewTask == nullptr)
@@ -832,48 +781,38 @@ void berserk_createPhantomSlashers(s_battleEngine* pThis, u8 level)
         return;
     }
 
-    // Zero target tracking
-    for (s32 i = 0; i < 2; i++)
-    {
-        pNewTask->m60_hasCameraData[i * 4] = 0;
-        pNewTask->m64 = 0; // m64[i*4] in the original
-    }
+    pNewTask->m60_hasCamera = 0;
+    pNewTask->m64_hasVisual = 0;
 
     s_battleDragon* pDragon = gBattleManager->m10_battleOverlay->m18_dragon;
+    sBattleOverlayTask_C* pTargetSystem = gBattleManager->m10_battleOverlay->mC_targetSystem;
     sVec3_FP sourcePos;
-
-    if (level == 3) // onslaught targeting player
+    if (level == 3)
     {
-        pNewTask->m5E_numTargets = 0;
-        pNewTask->m67 = 1;
+        pNewTask->m5E_numTargets = 1;
         sourcePos = pThis->mC_battleCenter;
     }
     else
     {
-        pNewTask->m5E_numTargets = gBattleManager->m10_battleOverlay->mC_targetSystem->m20A_numSelectableEnemies;
+        pNewTask->m5E_numTargets = pTargetSystem->m20A_numSelectableEnemies;
         sourcePos = pDragon->m8_position;
     }
 
-    // Zero velocity
-    pNewTask->m44 = {};
+    pNewTask->m48_springAccel = 0;
+    pNewTask->m4C_springVelocity = 0;
+    pNewTask->m50_springPosition = 0;
+    pNewTask->m54_numProjectiles = projectileCountTable[level];
 
-    // Projectile count
-    pNewTask->m54_numProjectiles = projectileCountTable[level > 2 ? 2 : level];
-
-    // Allocate projectile array
-    pNewTask->m0_projectiles = (sPhantomSlasherProjectile*)allocateHeapForTask(
-        pNewTask, pNewTask->m54_numProjectiles * sizeof(sPhantomSlasherProjectile));
+    pNewTask->m0_projectiles = (sPhantomSlasherProjectile*)allocateHeapForTask(pNewTask, pNewTask->m54_numProjectiles * sizeof(sPhantomSlasherProjectile));
     if (pNewTask->m0_projectiles == nullptr)
     {
         pNewTask->getTask()->markFinished();
         return;
     }
 
-    // Allocate target array if needed
-    if (pNewTask->m5E_numTargets > 0)
+    if (pNewTask->m5E_numTargets != 0)
     {
-        pNewTask->m4_targets = (sPhantomSlasherTargetEntry*)allocateHeapForTask(
-            pNewTask, pNewTask->m5E_numTargets * sizeof(sPhantomSlasherTargetEntry));
+        pNewTask->m4_targets = (sPhantomSlasherTargetEntry*)allocateHeapForTask(pNewTask, pNewTask->m5E_numTargets * sizeof(sPhantomSlasherTargetEntry));
         if (pNewTask->m4_targets == nullptr)
         {
             pNewTask->getTask()->markFinished();
@@ -883,133 +822,132 @@ void berserk_createPhantomSlashers(s_battleEngine* pThis, u8 level)
         {
             pNewTask->m4_targets[i].m0_hitFlag = 0;
         }
-
-        // Randomize initial target
-        u32 rnd = randomNumber();
-        // TODO: m5C_currentFireIndex = MTH_Mul(rnd >> 16, numTargets) -- random starting target
     }
 
-    // Init first projectile targeting
-    if (pNewTask->m54_numProjectiles != 0)
+    for (s32 i = 0; i < pNewTask->m54_numProjectiles; i++)
     {
-        sBattleOverlayTask_C* pTargetSystem = gBattleManager->m10_battleOverlay->mC_targetSystem;
+        pNewTask->m0_projectiles[i].m28_targetIndex = MTH_Mul(randomNumber() >> 16, (u16)pNewTask->m5E_numTargets);
+    }
 
+    for (s32 i = 0; i < pNewTask->m54_numProjectiles; i++)
+    {
+        sPhantomSlasherProjectile& projectile = pNewTask->m0_projectiles[i];
         if (level == 3)
         {
-            // Onslaught: target dragon
-            pNewTask->m0_projectiles[0].m4_active = 1;
-            pNewTask->m0_projectiles[0].m0_state = 0;
-            pNewTask->m0_projectiles[0].m10_position = pDragon->m8_position;
+            projectile.m4_active = 1;
+            projectile.m0_state = 0;
+            projectile.m10_position = pDragon->m8_position;
         }
         else
         {
-            s32 targetIdx = pNewTask->m0_projectiles[0].m28_targetIndex;
-            s_battleEnemy* enemy = pTargetSystem->m0_enemyTargetables[targetIdx];
-            if (enemy->m4_targetable == nullptr ||
-                (enemy->m4_targetable->m50_flags & 0x140003) != 0 ||
-                enemy->m0_isActive < 1)
+            s_battleEnemy* pEnemy = pTargetSystem->m0_enemyTargetables[projectile.m28_targetIndex];
+            if ((pEnemy->m4_targetable == nullptr) || ((pEnemy->m4_targetable->m50_flags & 0x140003) != 0) || (pEnemy->m0_isActive < 1))
             {
-                // No valid target
-                pNewTask->m0_projectiles[0].m4_active = 0;
-                pNewTask->m0_projectiles[0].m0_state = 0;
-                pNewTask->m0_projectiles[0].m10_position = pThis->mC_battleCenter;
+                projectile.m4_active = 0;
+                projectile.m0_state = 0;
+                projectile.m10_position = pThis->mC_battleCenter;
             }
             else
             {
-                pNewTask->m0_projectiles[0].m4_active = 1;
-                pNewTask->m0_projectiles[0].m0_state = 0;
-                if (pNewTask->m5E_numTargets > 0)
+                projectile.m4_active = 1;
+                projectile.m0_state = 0;
+                if (pNewTask->m5E_numTargets == 0)
                 {
-                    sVec3_FP* enemyPos = getBattleTargetablePosition(*enemy->m4_targetable);
-                    pNewTask->m0_projectiles[0].m10_position = *enemyPos;
+                    projectile.m10_position = pThis->mC_battleCenter;
                 }
                 else
                 {
-                    pNewTask->m0_projectiles[0].m10_position = pThis->mC_battleCenter;
+                    projectile.m10_position = *getBattleTargetablePosition(*pEnemy->m4_targetable);
                 }
             }
         }
-        randomNumber(); // consumed for initial angle
+
+        s32 angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        s32 angleIndex = ((s16)((u32)angle >> 16)) & 0xFFF;
+        sVec3_FP offset;
+        switch (pThis->m22C_dragonCurrentQuadrant)
+        {
+        case 0:
+        case 2:
+            offset.m0_X = MTH_Mul(getCos(angleIndex), 0xA000);
+            offset.m4_Y = MTH_Mul(getSin(angleIndex), 0xA000);
+            offset.m8_Z = 0;
+            break;
+        case 1:
+        case 3:
+            offset.m8_Z = MTH_Mul(getCos(angleIndex), 0xA000);
+            offset.m4_Y = MTH_Mul(getSin(angleIndex), 0xA000);
+            offset.m0_X = 0;
+            break;
+        default:
+            break;
+        }
+        projectile.m1C_targetOffset = offset;
+        projectile.m8_damageState = 0;
     }
 
-    // Camera rotation based on quadrant
     static const sVec3_FP cameraAngleDefault(0, 0x3000, 0x1E000); // BTL_A3::060acdcc
-    static const sVec3_FP cameraAngleSide(0, 0x3000, 0);          // BTL_A3::060acdd8
-
+    static const sVec3_FP cameraAngleSide(0, 0x3000, -0xA000);    // BTL_A3::060acdd8
     if (level == 3)
     {
         pNewTask->m38_cameraAngle = cameraAngleDefault;
     }
     else
     {
-        s8 quadrant = pThis->m22C_dragonCurrentQuadrant;
-        if (quadrant == 0 || quadrant == 2)
+        switch (pThis->m22C_dragonCurrentQuadrant)
         {
+        case 0:
+        case 2:
             pNewTask->m38_cameraAngle = cameraAngleDefault;
-        }
-        else
-        {
-            s8 battleType = getBattleTypeId();
-            if (battleType == 6)
-                pNewTask->m38_cameraAngle = sVec3_FP(0, 0x3000, 0);
+            break;
+        case 1:
+        case 3:
+            if (getBattleTypeId() == 6)
+            {
+                pNewTask->m38_cameraAngle = cameraAngleDefault;
+            }
             else
-                pNewTask->m38_cameraAngle = sVec3_FP(0, 0x3000, 0);
-            pNewTask->m38_cameraAngle.m8_Z = cameraAngleDefault.m8_Z; // TODO: use correct table entry
+            {
+                pNewTask->m38_cameraAngle = cameraAngleSide;
+            }
+            break;
+        default:
+            break;
         }
     }
 
     pNewTask->m2C_cameraRotation = {};
-    s8 quadrant = pThis->m22C_dragonCurrentQuadrant;
-    switch (quadrant)
+    switch (pThis->m22C_dragonCurrentQuadrant)
     {
     case 0: pNewTask->m2C_cameraRotation.m4_Y = 0x38e38e; break;
     case 1: pNewTask->m2C_cameraRotation.m4_Y = 0x438e38e; break;
     case 2: pNewTask->m2C_cameraRotation.m4_Y = 0x8aaaaaa; break;
     case 3: pNewTask->m2C_cameraRotation.m4_Y = 0xc38e38e; break;
+    default: break;
     }
 
-    // Camera interpolation
-    battleEngineSub1_UpdateSub2(&pNewTask->m8_cameraPosition, sourcePos,
-        pNewTask->m38_cameraAngle, pNewTask->m2C_cameraRotation);
+    battleEngineSub1_UpdateSub2(&pNewTask->m8_cameraPosition, sourcePos, pNewTask->m38_cameraAngle, pNewTask->m2C_cameraRotation);
     pNewTask->m14_cameraTarget = sourcePos;
 
-    // Check overlay camera data
-    sSaturnPtr cameraData = getOverlayCameraData(pThis);
-    if (cameraData.m_offset == 0)
+    if (getOverlayCameraData(pThis).m_offset != 0)
     {
-        pNewTask->m56_state = 0;
-        pNewTask->m57_level = level;
-        pNewTask->m58 = 0;
-        phantomSlasher_initVisual();
-        pNewTask->m64 = 0;
-        pNewTask->m65 = 0;
-        pNewTask->m66 = 0;
-        pNewTask->m67 = 1;
-        return;
+        s8 quadrant = (level == 3) ? (s8)(3 - pThis->m22C_dragonCurrentQuadrant) : pThis->m22C_dragonCurrentQuadrant;
+        sVec3_FP camOffset = readOverlayCameraOffset(pThis, quadrant);
+        if (MTH_Mul(camOffset.m0_X, camOffset.m0_X) + MTH_Mul(camOffset.m4_Y, camOffset.m4_Y) + MTH_Mul(camOffset.m8_Z, camOffset.m8_Z) > 0)
+        {
+            pNewTask->m60_hasCamera = 1;
+            battleEngine_enableAttackCamera();
+            battleEngine_setCurrentCameraPositionPointer(&pNewTask->m8_cameraPosition);
+            battleEngine_setDesiredCameraPositionPointer(&pNewTask->m14_cameraTarget);
+            battleEngine_resetCameraInterpolation();
+        }
     }
-
-    // Has camera data -- compute initial camera distance squared
-    sVec3_FP camOffset;
-    if (level == 3)
-    {
-        s8 invQuadrant = (3 - pThis->m22C_dragonCurrentQuadrant);
-        camOffset = readOverlayCameraOffset(pThis, invQuadrant);
-    }
-    else
-    {
-        camOffset = readOverlayCameraOffset(pThis, pThis->m22C_dragonCurrentQuadrant);
-    }
-    // m60 = distance squared (nonzero = has camera data)
-    *(s32*)pNewTask->m60_hasCameraData = MTH_Mul(camOffset[0], camOffset[0]); // simplified
 
     pNewTask->m56_state = 0;
     pNewTask->m57_level = level;
     pNewTask->m58 = 0;
     phantomSlasher_initVisual();
-    pNewTask->m64 = 0;
-    pNewTask->m65 = 0;
-    pNewTask->m66 = 0;
-    pNewTask->m67 = 1;
+    pNewTask->m64_hasVisual = 1;
 }
 
 // BTL_A3::0608156e
@@ -1032,6 +970,7 @@ static void sPhantomSlasherTask_Update(sPhantomSlasherTask* pThis)
     }
 
     s8 state = pThis->m56_state;
+    bool enterState2 = false;
 
     if (state == 0)
     {
@@ -1057,11 +996,10 @@ static void sPhantomSlasherTask_Update(sPhantomSlasherTask* pThis)
             }
         }
 
-        // Find first active projectile
         pThis->m5C_currentFireIndex = 0;
         for (s32 i = 0; i < pThis->m54_numProjectiles; i++)
         {
-            if (pThis->m0_projectiles[pThis->m5C_currentFireIndex].m0_state != 0)
+            if (pThis->m0_projectiles[pThis->m5C_currentFireIndex].m4_active != 0)
                 break;
             pThis->m5C_currentFireIndex++;
         }
@@ -1122,9 +1060,10 @@ static void sPhantomSlasherTask_Update(sPhantomSlasherTask* pThis)
         {
             pThis->m5A_timer = 0x16;
             pThis->m56_state = 2;
+            enterState2 = true;
         }
     }
-    else if (state == 2)
+    if ((state == 2) || enterState2)
     {
         // State 2: zoom out, update auto-scroll
         pThis->m14_cameraTarget += pEngine->m1A0_battleAutoScrollDelta;
@@ -1138,7 +1077,7 @@ static void sPhantomSlasherTask_Update(sPhantomSlasherTask* pThis)
             pThis->m5A_timer = 9;
             pThis->m2C_cameraRotation[1] -= 0xAAAAAA;
 
-            if (*(s32*)pThis->m60_hasCameraData != 0)
+            if (pThis->m60_hasCamera != 0)
             {
                 pThis->m14_cameraTarget = sourcePos;
                 sVec3_FP camOffset = readOverlayCameraOffset(pEngine, pEngine->m22C_dragonCurrentQuadrant);
@@ -1151,7 +1090,7 @@ static void sPhantomSlasherTask_Update(sPhantomSlasherTask* pThis)
     else if (state == 3)
     {
         // State 3: camera transition with spring damper
-        if (*(s32*)pThis->m60_hasCameraData != 0)
+        if (pThis->m60_hasCamera != 0)
         {
             pThis->m14_cameraTarget += pEngine->m1A0_battleAutoScrollDelta;
             pThis->m8_cameraPosition += pEngine->m1A0_battleAutoScrollDelta;
@@ -1183,7 +1122,7 @@ static void sPhantomSlasherTask_Update(sPhantomSlasherTask* pThis)
             }
         }
 
-        if (*(s32*)pThis->m60_hasCameraData != 0)
+        if (pThis->m60_hasCamera != 0)
         {
             // Spring-damper camera interpolation
             pThis->m48_springAccel += MTH_Mul(0x10000 - pThis->m50_springPosition, 0xA3D);
@@ -1304,8 +1243,7 @@ updateEnd:
     }
 
     // 330-frame safety timeout
-    pThis->m58++;
-    if (pThis->m58 > 0x14A)
+    if (pThis->m58++ > 0x14A)
     {
         pThis->getTask()->markFinished();
     }

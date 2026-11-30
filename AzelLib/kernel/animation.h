@@ -47,6 +47,7 @@ void resetPoseScale(s_3dModel* pModel);
 
 u32 stepAnimation(s_3dModel* p3DModel);
 void setAnimationFrame(s_3dModel* pModel, s32 frame);
+s32 func3dModelSub0(s_3dModel* pModel);
 void interpolateAnimation(s_3dModel* p3dModel);
 
 u32 setupModelAnimation(s_3dModel* pModel, struct sAnimationData* pAnimation);

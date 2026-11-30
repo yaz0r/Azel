@@ -38,16 +38,6 @@ struct sLaserBerserkTask : public s_workAreaTemplateWithCopy<sLaserBerserkTask>
     sBattleTargetable* m4C_pTargetable;
     s32 m50_frameCounter;
     s32 m54_timer;
-    struct sBeamTrail
-    {
-        sVec3_FP* m0_pSegments;
-        s32 m4_numSegments;
-        s32 m8_activeCount;
-        s32 mC_growthStep;
-        sSaturnPtr m10_config;
-        u16 m14_vdp1Param;
-        // Saturn size 0x18
-    };
     sBeamTrail m58_trails[2];
     sVec3_FP m88_cameraPosition;
     sVec3_FP m94_cameraAngle;
@@ -151,7 +141,7 @@ static void laserBerserk_updateDualBeamAngle(sLaserBerserkTask* pThis)
 }
 
 // BTL_A3::0609d57c - shift beam trail segments and insert new head position
-static void laserBerserk_shiftTrailSegments(sLaserBerserkTask::sBeamTrail* pTrail, sVec3_FP* pNewPos, sVec3_FP* pAutoScroll)
+void laserBerserk_shiftTrailSegments(sBeamTrail* pTrail, sVec3_FP* pNewPos, sVec3_FP* pAutoScroll)
 {
     s32 count = pTrail->m4_numSegments;
     while (count - 1 > pTrail->m8_activeCount)
@@ -172,7 +162,7 @@ static void laserBerserk_shiftTrailSegments(sLaserBerserkTask::sBeamTrail* pTrai
 }
 
 // BTL_A3::0609d4dc - initialize beam trail buffer
-static void laserBerserk_initTrailBuffer(sLaserBerserkTask::sBeamTrail* pTrail, p_workArea pParent, sVec3_FP* pInitPos, u16 vdp1Param, sSaturnPtr config)
+void laserBerserk_initTrailBuffer(sBeamTrail* pTrail, p_workArea pParent, sVec3_FP* pInitPos, u16 vdp1Param, sSaturnPtr config)
 {
     pTrail->m14_vdp1Param = vdp1Param;
     pTrail->m10_config = config;
@@ -187,6 +177,44 @@ static void laserBerserk_initTrailBuffer(sLaserBerserkTask::sBeamTrail* pTrail, 
 
     pTrail->m8_activeCount = 0;
     pTrail->mC_growthStep = 0;
+}
+
+// BTL_A3::0609d60e
+void laserBerserk_pushTrailSegment(sBeamTrail* pTrail, sVec3_FP* pNewPos)
+{
+    s32 count = pTrail->m4_numSegments;
+    while (count - 1 > pTrail->m8_activeCount)
+    {
+        pTrail->m0_pSegments[count - 1] = pTrail->m0_pSegments[count - 2];
+        count--;
+    }
+    pTrail->m0_pSegments[0] = *pNewPos;
+    if (pTrail->m8_activeCount <= pTrail->m4_numSegments - 1)
+    {
+        pTrail->m8_activeCount += pTrail->mC_growthStep;
+    }
+}
+
+// BTL_A3::0609d778
+void laserBerserk_drawTrail(sBeamTrail* pTrail)
+{
+    sSaturnPtr config = pTrail->m10_config;
+    s32 count = pTrail->m4_numSegments;
+    while (count - 1 > pTrail->m8_activeCount)
+    {
+        std::array<sVec3_FP, 2> points;
+        points[0] = pTrail->m0_pSegments[count - 1];
+        points[1] = pTrail->m0_pSegments[count - 2];
+        s32 width = readSaturnS32(readSaturnEA(config + 0x0C) + (count - 2) * 4);
+        sSaturnPtr colorPtr = readSaturnEA(config + 0x10) + (count - 2) * 8;
+        quadColor qc;
+        for (int i = 0; i < 4; i++)
+        {
+            qc[i] = readSaturnU16(colorPtr + i * 2);
+        }
+        displayRaySegment(points, width, pTrail->m14_vdp1Param + readSaturnU16(config + 0x04), readSaturnS16(config + 0x06), readSaturnU16(config + 0x08) + pTrail->m14_vdp1Param, &qc, 8);
+        count--;
+    }
 }
 
 // BTL_A3::060a32b2 - hit spark periodic particle spawner
@@ -405,7 +433,7 @@ static void sLaserBerserkTask_Update(sLaserBerserkTask* pThis)
 }
 
 // BTL_A3::0609d9ac
-static void renderBeamTrailSegments(sLaserBerserkTask::sBeamTrail* pTrail, s32 frameCount, s32 maxFrames)
+static void renderBeamTrailSegments(sBeamTrail* pTrail, s32 frameCount, s32 maxFrames)
 {
     sSaturnPtr config = pTrail->m10_config;
     u16 charAddr = pTrail->m14_vdp1Param + readSaturnU16(config + 0x04);

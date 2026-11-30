@@ -9,9 +9,16 @@ sLaserData BTL_GenericData::mLaserData;
 sLaserData BTL_GenericData::mBoltLaserData0;
 sLaserData BTL_GenericData::mBoltLaserData1;
 sLaserData BTL_GenericData::mBoltLaserData2;
+sLaserData BTL_GenericData::mOrbLaserData;
+sLaserData BTL_GenericData::mVortexLaserData;
+sLaserData BTL_GenericData::mSwarmLaserData;
+std::vector<sVdp1Quad> BTL_GenericData::m_0x60ae7f0_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a7848_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60ae588_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60ad120_animatedQuad;
+std::vector<sVdp1Quad> BTL_GenericData::m_0x60af4a0_animatedQuad;
+std::vector<sVdp1Quad> BTL_GenericData::m_0x60afc80_animatedQuad;
+std::array<quadColor, 7> BTL_GenericData::m_0x60ad590_orbColors;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a8b0c_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a8c24_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a8fb4_animatedQuad;
@@ -53,6 +60,7 @@ std::vector<sVdp1Quad> initVdp1Quad(sSaturnPtr ptr) {
 // Parse a sLaserData from Saturn overlay address
 void BTL_GenericData::parseLaserData(sLaserData& out, sSaturnPtr ea)
 {
+    out.m0_dramIndex = readSaturnS32(ea);
     out.m4 = readSaturnS16(ea + 0x4);
     out.m6 = readSaturnS16(ea + 0x6);
     out.m8 = readSaturnS16(ea + 0x8);
@@ -85,10 +93,23 @@ BTL_GenericData::BTL_GenericData() : sSaturnMemoryFile("BTL_A3.PRG")
     parseLaserData(mBoltLaserData0, getSaturnPtr(0x060acb74));
     parseLaserData(mBoltLaserData1, getSaturnPtr(0x060acb98));
     parseLaserData(mBoltLaserData2, getSaturnPtr(0x060acbbc));
+    parseLaserData(mOrbLaserData, getSaturnPtr(0x060acb2c));
+    parseLaserData(mVortexLaserData, getSaturnPtr(0x060acb50));
+    parseLaserData(mSwarmLaserData, getSaturnPtr(0x060acbf8));
+    m_0x60ae7f0_animatedQuad = initVdp1Quad(getSaturnPtr(0x60ae7f0));
 
     m_0x60a7848_animatedQuad = initVdp1Quad(getSaturnPtr(0x60a7848));
     m_0x60ae588_animatedQuad = initVdp1Quad(getSaturnPtr(0x60ae588));
     m_0x60ad120_animatedQuad = initVdp1Quad(getSaturnPtr(0x60ad120));
+    m_0x60af4a0_animatedQuad = initVdp1Quad(getSaturnPtr(0x60af4a0));
+    m_0x60afc80_animatedQuad = initVdp1Quad(getSaturnPtr(0x60afc80));
+    for (int i = 0; i < 7; i++)
+    {
+        for (int j = 0; j < 4; j++)
+        {
+            m_0x60ad590_orbColors[i][j] = readSaturnU16(getSaturnPtr(0x60ad590) + i * 8 + j * 2);
+        }
+    }
     m_0x60a8b0c_animatedQuad = initVdp1Quad(getSaturnPtr(0x60a8b0c));
     m_0x60a8c24_animatedQuad = initVdp1Quad(getSaturnPtr(0x60a8c24));
     m_0x60a8fb4_animatedQuad = initVdp1Quad(getSaturnPtr(0x60a8fb4));
