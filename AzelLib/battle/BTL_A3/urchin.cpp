@@ -955,11 +955,11 @@ static void Urchin_updateDamage(sUrchin* pThis)
         pThis->mD0->m14[pThis->mAE].m18_statusFlags &= ~0x20;
     }
 
-    pThis->mD0->m14[pThis->mAE].m1A_hpRatio = FP_Div(pThis->mB4 * 0x640000, fixedPoint::fromInteger(readSaturnS16(gCommonFile->getSaturnPtr(0x0020179c) + pThis->mCC->m0_enemyTypeId * 4))).toInteger();
+    pThis->mD0->m14[pThis->mAE].m1A_hpRatio = FP_Div(pThis->mB4 * 0x640000, fixedPoint::fromInteger(readSaturnS16(gCommonFile->getSaturnPtr(0x0020179c) + pThis->mCC->m0_enemyTypeId * 8))).toInteger();
 
     if (pThis->mD0->m14[pThis->mAE].m1C_flags != 0)
     {
-        s16 maxHp = readSaturnS16(gCommonFile->getSaturnPtr(0x0020179c) + pThis->mCC->m0_enemyTypeId * 4);
+        s16 maxHp = readSaturnS16(gCommonFile->getSaturnPtr(0x0020179c) + pThis->mCC->m0_enemyTypeId * 8);
         pThis->mB4 += (s16)pThis->mD0->m14[pThis->mAE].m1C_flags;
         if (pThis->mB4 > maxHp)
         {
