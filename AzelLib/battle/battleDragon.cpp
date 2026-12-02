@@ -394,7 +394,7 @@ void s_battleDragon_UpdateSub2Sub1Sub0()
         {
             offset = readSaturnS16(g_BTL_GenericData->getSaturnPtr(0x60ae368) + gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant * 2);
         }
-        s_battleDragon_InitSub3(pRider1State, offset, 0);
+        s_battleDragon_InitSub3(pRider1State, offset, 10);
     }
     else
     {
@@ -414,7 +414,7 @@ void s_battleDragon_UpdateSub2Sub1Sub1()
     u16 offset;
     if (isBattleAutoScroll() == 0)
     {
-        offset = 0x5C;
+        offset = 0x50;
     }
     else
     {
@@ -442,6 +442,26 @@ s32 isRiderAnimUpdateNecessary(s_loadRiderWorkArea* pRider)
 
     return 0;
 }
+
+struct sBattleDragonItemSparkTask : public s_workAreaTemplate<sBattleDragonItemSparkTask>
+{
+    s32 m0_counter;
+    // size 0x8
+};
+
+// BTL_A3::060a0ae0
+static void s_battleDragon_itemSparkTask_Update(sBattleDragonItemSparkTask* pThis)
+{
+    Unimplemented();
+    pThis->getTask()->markFinished();
+}
+
+static const sBattleDragonItemSparkTask::TypedTaskDefinition s_battleDragon_itemSparkTaskDefinition = {
+    nullptr,
+    &s_battleDragon_itemSparkTask_Update,
+    nullptr,
+    nullptr,
+};
 
 void s_battleDragon_UpdateSub2Sub1(s_battleDragon* pThis)
 {
@@ -506,6 +526,11 @@ void s_battleDragon_UpdateSub2Sub1(s_battleDragon* pThis)
         else
         {
             pThis->m1D0--;
+            if (pThis->m1D0 == 0)
+            {
+                createSubTask<sBattleDragonItemSparkTask>(pThis, &s_battleDragon_itemSparkTaskDefinition);
+                pThis->m1C4 &= ~0x200;
+            }
         }
     }
     else
@@ -985,24 +1010,24 @@ static void s_battleDragon_DrawRiderWeapon(s_battleDragon* pThis)
 {
     if (mainGameState.gameStats.m1_dragonLevel == 8)
     {
-        if (pRider1State->m18_3dModel.m44_hotpointData[3].size() == 0)
+        if (pRider1State->m18_3dModel.m44_hotpointData[9].size() == 0)
         {
             pThis->mF0 = pThis->m8_position;
         }
         else
         {
-            transformAndAddVec(pRider1State->m18_3dModel.m44_hotpointData[3][0], pThis->mF0, cameraProperties2.m28[0]);
+            transformAndAddVec(pRider1State->m18_3dModel.m44_hotpointData[9][0], pThis->mF0, cameraProperties2.m28[0]);
         }
     }
     else
     {
-        if (pRider1State->m18_3dModel.m44_hotpointData[1].size() == 0)
+        if (pRider1State->m18_3dModel.m44_hotpointData[5].size() == 0)
         {
             pThis->mF0 = pThis->m8_position;
         }
         else
         {
-            transformAndAddVec(pRider1State->m18_3dModel.m44_hotpointData[1][0], pThis->mF0, cameraProperties2.m28[0]);
+            transformAndAddVec(pRider1State->m18_3dModel.m44_hotpointData[5][0], pThis->mF0, cameraProperties2.m28[0]);
         }
     }
 

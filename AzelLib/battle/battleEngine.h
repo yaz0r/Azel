@@ -223,6 +223,7 @@ void syncM68KSoundCPU();
 
 void battleEngine_setupAttackCamera(sVec3_FP* pPos, s32 distance, u8 mode, s16 duration = 0);
 void battleEngine_initiateEnemyMoveDragon(s8 direction, s16 agility);
+void battleEngine_initiateRetreatMove(s16 agility);
 
 p_workArea createBattleEngineTask(p_workArea, sSaturnPtr battleData);
 

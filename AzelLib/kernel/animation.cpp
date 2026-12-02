@@ -1055,12 +1055,13 @@ u32 stepAnimation(s_3dModel* p3DModel)
     return p3DModel->m16_previousAnimationFrame;
 }
 
+// 06021e5c
 void interpolateAnimation(s_3dModel* p3dModel)
 {
     if (p3dModel->m48_poseDataInterpolation.size())
     {
         p3dModel->m4C_interpolationStep++;
-        if (p3dModel->m4E_interpolationLength < p3dModel->m4C_interpolationStep)
+        if ((s16)p3dModel->m4E_interpolationLength <= (s16)p3dModel->m4C_interpolationStep)
         {
             //TODO: freeVdp1Block(pDragonStateData1->m0_pOwnerTask, pDragonStateData1->m48)
             p3dModel->m48_poseDataInterpolation.resize(0);

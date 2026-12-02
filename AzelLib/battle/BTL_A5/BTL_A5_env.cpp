@@ -16,6 +16,7 @@
 #include "3dModels.h"
 #include "kernel/vdp1AnimatedQuad.h"
 #include "kernel/vdp1Allocator.h"
+#include "battle/battleDebug.h"
 
 struct sBTL_A5_WindParticle : public s_workAreaTemplate<sBTL_A5_WindParticle>
 {
@@ -50,155 +51,146 @@ static void BTL_A5_windParticle_initVelocity(sBTL_A5_WindParticle* pThis)
     }
 }
 
+// 060595b8
+static void BTL_A5_windParticle_applyWind(sBTL_A5_WindParticle* pThis)
+{
+    s32 dX = 0, dY = 0, dZ = 0;
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    switch (pThis->m38_windType)
+    {
+    case 1:
+    {
+        dX = (s32)performModulo2(0x888, randomNumber()) - 0x444;
+        dY = (s32)performModulo2(0x1111, randomNumber()) - 0x888;
+        dZ = (s32)performModulo2(0x222, randomNumber());
+        break;
+    }
+    case 2:
+    {
+        fixedPoint sinVal = getSin(0x71c71c >> 16);
+        fixedPoint cosVal = getCos(0x71c71c >> 16);
+        s32 px = (s32)pThis->m8_position.m0_X;
+        s32 pz = (s32)pThis->m8_position.m8_Z;
+        pThis->m8_position.m0_X = MTH_Mul(px, cosVal) - MTH_Mul(pz, sinVal);
+        pThis->m8_position.m8_Z = MTH_Mul(pz, cosVal) + MTH_Mul(px, sinVal);
+        s32 diffX = (s32)pEngine->mC_battleCenter.m0_X - (s32)pThis->m8_position.m0_X;
+        s32 diffZ = (s32)pEngine->mC_battleCenter.m8_Z - (s32)pThis->m8_position.m8_Z;
+        u32 dist = sqrt_F(FP_Pow2(diffX) + FP_Pow2(diffZ));
+        if ((s32)dist < 0x11)
+        {
+            dX = 0; dY = 0x444; dZ = 0;
+        }
+        else
+        {
+            if (diffX < 0)
+                dX = -(s32)performModulo2(0x222, randomNumber());
+            else
+                dX = (s32)performModulo2(0x222, randomNumber());
+            if (diffZ < 0)
+                dZ = -(s32)performModulo2(0x222, randomNumber());
+            else
+                dZ = (s32)performModulo2(0x222, randomNumber());
+            dY = (s32)performModulo2(0x111, randomNumber()) - 0x88;
+        }
+        break;
+    }
+    case 3:
+    {
+        dX = (s32)performModulo2(0x1111, randomNumber()) - 0x888;
+        dY = (s32)performModulo2(0x1111, randomNumber()) - 0x888;
+        dZ = (s32)performModulo2(0x888, randomNumber());
+        break;
+    }
+    case 4:
+    {
+        if ((randomNumber() & 0xF) == 0)
+        {
+            dX = (s32)performModulo2(0x1111, randomNumber()) - 0x888;
+            dZ = (s32)performModulo2(0x1111, randomNumber()) - 0x888;
+        }
+        else
+        {
+            dX = (s32)performModulo2(0x111, randomNumber()) - 0x88;
+            dZ = (s32)performModulo2(0x111, randomNumber()) - 0x88;
+        }
+        dY = (s32)performModulo2(0x88, randomNumber());
+        break;
+    }
+    case 5:
+    {
+        dX = (s32)performModulo2(0x222, randomNumber()) - 0x111;
+        dZ = (s32)performModulo2(0x222, randomNumber()) - 0x111;
+        if ((s32)pThis->m8_position.m4_Y < 0x4001)
+            dY = (s32)performModulo2(0x111, randomNumber()) - 0x88;
+        else
+            dY = 0x88 - (s32)performModulo2(0x222, randomNumber());
+        break;
+    }
+    case 8:
+    {
+        if ((randomNumber() & 0xF) == 0)
+        {
+            dX = -(s32)performModulo2(0x222, randomNumber());
+            dZ = (s32)performModulo2(0x111, randomNumber());
+            dY = (s32)performModulo2(0x222, randomNumber()) - 0x111;
+        }
+        else
+        {
+            dX = -(s32)performModulo2(0x1111, randomNumber());
+            dZ = (s32)performModulo2(0x888, randomNumber());
+            dY = (s32)performModulo2(0x1111, randomNumber()) - 0x888;
+        }
+        break;
+    }
+    case 9:
+    {
+        fixedPoint sinVal = getSin(0x38e38e >> 16);
+        fixedPoint cosVal = getCos(0x38e38e >> 16);
+        s32 diffX = (s32)pEngine->mC_battleCenter.m0_X - (s32)pThis->m8_position.m0_X;
+        s32 diffZ = (s32)pEngine->mC_battleCenter.m8_Z - (s32)pThis->m8_position.m8_Z;
+        s32 dist = sqrt_F(FP_Pow2(diffX) + FP_Pow2(diffZ));
+        if (dist < 9)
+            pThis->getTask()->markFinished();
+        dX = (s32)performModulo2(0x111, randomNumber()) - 0x88;
+        dZ = (s32)performModulo2(0x111, randomNumber()) - 0x88;
+        if ((s32)pThis->m8_position.m4_Y < 0x8001)
+            dY = (s32)performModulo2(0x111, randomNumber()) - 0x88;
+        else
+            dY = 0x666 - (s32)performModulo2(0x888, randomNumber());
+        s32 px = (s32)pThis->m8_position.m0_X;
+        s32 pz = (s32)pThis->m8_position.m8_Z;
+        pThis->m8_position.m0_X = (MTH_Mul(px, cosVal) + diffX) - MTH_Mul(pz, sinVal);
+        pThis->m8_position.m8_Z = MTH_Mul(pz, cosVal) + MTH_Mul(px, sinVal) + diffZ;
+        break;
+    }
+    default:
+        break;
+    }
+    pThis->m20_velocity.m0_X = dX + pThis->m20_velocity.m0_X;
+    pThis->m20_velocity.m4_Y = dY + pThis->m20_velocity.m4_Y;
+    pThis->m20_velocity.m8_Z = dZ + pThis->m20_velocity.m8_Z;
+    pThis->m8_position.m0_X = pThis->m20_velocity.m0_X + pThis->m8_position.m0_X;
+    pThis->m8_position.m4_Y = pThis->m20_velocity.m4_Y + pThis->m8_position.m4_Y;
+    pThis->m8_position.m8_Z = pThis->m20_velocity.m8_Z + pThis->m8_position.m8_Z;
+}
+
 // 06059a68
 static void BTL_A5_windParticle_Update(sBTL_A5_WindParticle* pThis)
 {
     s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
-    bool outOfBounds = false;
-
-    if (pEngine->mC_battleCenter.m4_Y < pThis->m8_position.m4_Y - 0x40000 ||
-        pThis->m8_position.m4_Y + 0x40000 < pEngine->mC_battleCenter.m4_Y ||
-        pEngine->mC_battleCenter.m8_Z < pThis->m8_position.m8_Z - 0x80000)
-    {
-        outOfBounds = true;
-    }
-
-    pThis->m36_lifetime++;
-    if (pThis->m36_lifetime > 0x100 || outOfBounds)
+    if ((pEngine->mC_battleCenter.m4_Y < pThis->m8_position.m4_Y - 0x40000) ||
+        (pThis->m8_position.m4_Y + 0x40000 < pEngine->mC_battleCenter.m4_Y) ||
+        (pEngine->mC_battleCenter.m8_Z < pThis->m8_position.m8_Z - 0x80000) ||
+        (0x100 < ++pThis->m36_lifetime))
     {
         pThis->getTask()->markFinished();
     }
-
     pThis->m34_timer++;
     if (pThis->m34_timer > 0x31)
     {
         pThis->m34_timer = 0;
     }
-
-    // 060595b8 - wind movement per type
-    {
-        s32 dX = 0, dY = 0, dZ = 0;
-        s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
-        switch (pThis->m38_windType)
-        {
-        case 1:
-        {
-            s32 r = randomNumber();
-            dX = (s32)performModulo2(0x888, r) - 0x444;
-            r = randomNumber();
-            dY = (s32)performModulo2(0x1111, r) - 0x888;
-            r = randomNumber();
-            dZ = (s32)performModulo2(0x222, r);
-            break;
-        }
-        case 2:
-        {
-            fixedPoint sinVal = getSin(0x71c71c >> 16);
-            fixedPoint cosVal = getCos(0x71c71c >> 16);
-            s32 px = (s32)pThis->m8_position.m0_X;
-            s32 pz = (s32)pThis->m8_position.m8_Z;
-            pThis->m8_position.m0_X = MTH_Mul(px, cosVal) - MTH_Mul(pz, sinVal);
-            pThis->m8_position.m8_Z = MTH_Mul(px, sinVal) + MTH_Mul(pz, cosVal);
-            s32 diffX = (s32)pEngine->mC_battleCenter.m0_X - (s32)pThis->m8_position.m0_X;
-            s32 diffZ = (s32)pEngine->mC_battleCenter.m8_Z - (s32)pThis->m8_position.m8_Z;
-            u32 dist = sqrt_F(FP_Pow2(diffX) + FP_Pow2(diffZ));
-            if ((s32)dist < 0x11)
-            {
-                dX = 0; dY = 0x444; dZ = 0;
-            }
-            else
-            {
-                dX = (diffX < 0) ? -(s32)performModulo2(0x222, randomNumber()) : (s32)performModulo2(0x222, randomNumber());
-                dZ = (diffZ < 0) ? -(s32)performModulo2(0x222, randomNumber()) : (s32)performModulo2(0x222, randomNumber());
-                dY = (s32)performModulo2(0x111, randomNumber()) - 0x88;
-            }
-            break;
-        }
-        case 3:
-        {
-            s32 r = randomNumber();
-            dX = (s32)performModulo2(0x1111, r) - 0x888;
-            r = randomNumber();
-            dY = (s32)performModulo2(0x1111, r) - 0x888;
-            r = randomNumber();
-            dZ = (s32)performModulo2(0x888, r);
-            break;
-        }
-        case 4:
-        {
-            u32 r = randomNumber();
-            if ((r & 0xF) == 0)
-            {
-                dX = (s32)performModulo2(0x1111, randomNumber()) - 0x888;
-                dZ = (s32)performModulo2(0x1111, randomNumber()) - 0x888;
-            }
-            else
-            {
-                dX = (s32)performModulo2(0x111, randomNumber()) - 0x88;
-                dZ = (s32)performModulo2(0x111, randomNumber()) - 0x88;
-            }
-            dY = (s32)performModulo2(0x88, randomNumber());
-            break;
-        }
-        case 5:
-        {
-            dX = (s32)performModulo2(0x222, randomNumber()) - 0x111;
-            dZ = (s32)performModulo2(0x222, randomNumber()) - 0x111;
-            if ((s32)pThis->m8_position.m4_Y < 0x4001)
-                dY = (s32)performModulo2(0x111, randomNumber()) - 0x88;
-            else
-                dY = 0x88 - (s32)performModulo2(0x222, randomNumber());
-            break;
-        }
-        case 8:
-        {
-            u32 r = randomNumber();
-            if ((r & 0xF) == 0)
-            {
-                dX = -(s32)performModulo2(0x222, randomNumber());
-                dZ = (s32)performModulo2(0x111, randomNumber());
-                dY = (s32)performModulo2(0x222, randomNumber()) - 0x111;
-            }
-            else
-            {
-                dX = -(s32)performModulo2(0x1111, randomNumber());
-                dZ = (s32)performModulo2(0x888, randomNumber());
-                dY = (s32)performModulo2(0x1111, randomNumber()) - 0x888;
-            }
-            break;
-        }
-        case 9:
-        {
-            fixedPoint sinVal = getSin(0x38e38e >> 16);
-            fixedPoint cosVal = getCos(0x38e38e >> 16);
-            s32 diffX = (s32)pEngine->mC_battleCenter.m0_X - (s32)pThis->m8_position.m0_X;
-            s32 diffZ = (s32)pEngine->mC_battleCenter.m8_Z - (s32)pThis->m8_position.m8_Z;
-            s32 dist = sqrt_F(FP_Pow2(diffX) + FP_Pow2(diffZ));
-            if (dist < 9)
-                pThis->getTask()->markFinished();
-            dX = (s32)performModulo2(0x111, randomNumber()) - 0x88;
-            dZ = (s32)performModulo2(0x111, randomNumber()) - 0x88;
-            if ((s32)pThis->m8_position.m4_Y < 0x8001)
-                dY = (s32)performModulo2(0x111, randomNumber()) - 0x88;
-            else
-                dY = 0x666 - (s32)performModulo2(0x888, randomNumber());
-            s32 px = (s32)pThis->m8_position.m0_X;
-            s32 pz = (s32)pThis->m8_position.m8_Z;
-            pThis->m8_position.m0_X = MTH_Mul(px, cosVal) - MTH_Mul(pz, sinVal) + diffX;
-            pThis->m8_position.m8_Z = MTH_Mul(px, sinVal) + MTH_Mul(pz, cosVal) + diffZ;
-            break;
-        }
-        default:
-            break;
-        }
-        pThis->m20_velocity.m0_X = pThis->m20_velocity.m0_X + dX;
-        pThis->m20_velocity.m4_Y = pThis->m20_velocity.m4_Y + dY;
-        pThis->m20_velocity.m8_Z = pThis->m20_velocity.m8_Z + dZ;
-    }
-    pThis->m8_position.m0_X = pThis->m8_position.m0_X + pThis->m20_velocity.m0_X;
-    pThis->m8_position.m4_Y = pThis->m8_position.m4_Y + pThis->m20_velocity.m4_Y;
-    pThis->m8_position.m8_Z = pThis->m8_position.m8_Z + pThis->m20_velocity.m8_Z;
-
+    BTL_A5_windParticle_applyWind(pThis);
     sGunShotTask_UpdateSub4(&pThis->m2C_quad);
 }
 
@@ -280,23 +272,52 @@ static void BTL_A5_windTask_Init(sBTL_A5_WindTask* pThis)
         break;
     }
 
-    pThis->m8_position.m0_X = gBattleManager->m10_battleOverlay->m4_battleEngine->mC_battleCenter.m0_X;
-    pThis->m8_position.m4_Y = gBattleManager->m10_battleOverlay->m4_battleEngine->mC_battleCenter.m4_Y;
-    pThis->m8_position.m8_Z = gBattleManager->m10_battleOverlay->m4_battleEngine->mC_battleCenter.m8_Z;
-
-    pThis->m76_directionCycle = 3;
+    s_battleDragon* pDragon = gBattleManager->m10_battleOverlay->m18_dragon;
+    pThis->m8_position = pDragon->m8_position;
+    sVec3_FP pos = pDragon->m8_position;
+    s32 baseY = 0;
 
     sSaturnPtr offsetTable = g_BTL_A5->getSaturnPtr(0x060adf40);
     npcFileDeleter* pFile = dramAllocatorEnd[6].mC_fileBundle;
-    s32 baseX = pThis->m8_position.m0_X + readSaturnS32(offsetTable + (s8)((s8)(pThis->m76_directionCycle >> 8) * 12));
-    s32 baseZ = pThis->m8_position.m8_Z + -0x30000;
-
-    for (int i = 0; i < 8; i++)
+    for (int entry = 3; entry >= 0; entry--)
     {
-        sVec3_FP pos;
-        pos.m0_X = baseX + (s32)((randomNumber() & 0x7FFFF) - 0x40000);
-        pos.m4_Y = 0;
-        pos.m8_Z = baseZ + (s32)((randomNumber() & 0x7FFFF) - 0x60000);
+        sSaturnPtr offset = offsetTable + entry * 0xC;
+        s32 baseX = (s32)pos.m0_X + readSaturnS32(offset);
+        baseY = (s32)pos.m4_Y + readSaturnS32(offset + 4);
+        s32 baseZ = (s32)pos.m8_Z + readSaturnS32(offset + 8);
+        for (int i = 7; i >= 0; i -= 2)
+        {
+            pos.m0_X = (s32)(randomNumber() & 0x7ffff) - 0x40000;
+            u32 r = randomNumber();
+            pos.m0_X = baseX + (s32)pos.m0_X;
+            pos.m4_Y = baseY + (s32)pos.m4_Y;
+            pos.m8_Z = baseZ + ((s32)(r & 0x7ffff) - 0x60000);
+            BTL_A5_createWindParticle(pFile, &pos, pThis->m7A_windType);
+            pos.m0_X = (s32)(randomNumber() & 0x7ffff) - 0x40000;
+            r = randomNumber();
+            pos.m0_X = baseX + (s32)pos.m0_X;
+            pos.m4_Y = baseY + (s32)pos.m4_Y;
+            pos.m8_Z = baseZ + ((s32)(r & 0x7ffff) - 0x60000);
+            BTL_A5_createWindParticle(pFile, &pos, pThis->m7A_windType);
+        }
+    }
+
+    pThis->m76_directionCycle = 3;
+    s32 baseX = (s32)pThis->m8_position.m0_X + readSaturnS32(offsetTable + (s8)((s8)pThis->m76_directionCycle * 0xC));
+    s32 baseZ = (s32)pThis->m8_position.m8_Z - 0x30000;
+    for (int i = 7; i >= 0; i -= 2)
+    {
+        pos.m0_X = (s32)(randomNumber() & 0x7ffff) - 0x40000;
+        u32 r = randomNumber();
+        pos.m0_X = baseX + (s32)pos.m0_X;
+        pos.m4_Y = baseY + (s32)pos.m4_Y;
+        pos.m8_Z = baseZ + ((s32)(r & 0x7ffff) - 0x60000);
+        BTL_A5_createWindParticle(pFile, &pos, pThis->m7A_windType);
+        pos.m0_X = (s32)(randomNumber() & 0x7ffff) - 0x40000;
+        r = randomNumber();
+        pos.m0_X = baseX + (s32)pos.m0_X;
+        pos.m4_Y = baseY + (s32)pos.m4_Y;
+        pos.m8_Z = baseZ + ((s32)(r & 0x7ffff) - 0x60000);
         BTL_A5_createWindParticle(pFile, &pos, pThis->m7A_windType);
     }
 }
@@ -304,13 +325,39 @@ static void BTL_A5_windTask_Init(sBTL_A5_WindTask* pThis)
 // 060591a0
 static void BTL_A5_windTask_Update(sBTL_A5_WindTask* pThis)
 {
+    npcFileDeleter* pFile = dramAllocatorEnd[6].mC_fileBundle;
     if (gBattleManager->m10_battleOverlay->m8_gridTask->m1C8_flags & 0x40)
     {
-        pThis->m74_flags |= 1;
+        if ((pThis->m74_flags & 1) == 0)
+        {
+            pFile->getTask()->markPaused();
+            pThis->m74_flags |= 1;
+        }
+        vdp2PrintStatus.m10_palette = vdp2PrintStatus.m14_oldPalette;
         return;
     }
 
-    pThis->m74_flags &= ~1;
+    if (pThis->m74_flags & 1)
+    {
+        pFile->getTask()->clearPaused();
+        pThis->m74_flags &= ~1;
+    }
+
+    if (gBattleManager->m10_battleOverlay->m10_inBattleDebug->mFlags[0x1c])
+    {
+        if (readKeyboardTable1(0x96)) pThis->m7A_windType = 1;
+        if (readKeyboardTable1(0x9e)) pThis->m7A_windType = 2;
+        if (readKeyboardTable1(0xa6)) pThis->m7A_windType = 3;
+        if (readKeyboardTable1(0xa5)) pThis->m7A_windType = 4;
+        if (readKeyboardTable1(0xae)) pThis->m7A_windType = 5;
+        if (readKeyboardTable1(0xb6)) pThis->m7A_windType = 1;
+        if (readKeyboardTable1(0xbd)) pThis->m7A_windType = 1;
+        if (readKeyboardTable1(0xbe)) pThis->m7A_windType = 8;
+        if (readKeyboardTable1(0xc6)) pThis->m7A_windType = 9;
+        if (readKeyboardTable1(0xc5)) pThis->m7A_windType = 0;
+        vdp2DebugPrintSetPosition(0, 0xe);
+        vdp2PrintfSmallFont("wind: %d", pThis->m7A_windType);
+    }
 
     pThis->m78_spawnTimer++;
     if (pThis->m78_spawnTimer < 0x21)
@@ -326,16 +373,16 @@ static void BTL_A5_windTask_Update(sBTL_A5_WindTask* pThis)
     }
 
     sSaturnPtr offsetTable = g_BTL_A5->getSaturnPtr(0x060adf40);
-    npcFileDeleter* pFile = dramAllocatorEnd[6].mC_fileBundle;
-    s32 baseX = pThis->m8_position.m0_X + readSaturnS32(offsetTable + (s8)((s8)((pThis->m76_directionCycle >> 8) & 0xFF) * 12));
-    s32 baseZ = pThis->m8_position.m8_Z + -0x30000;
-
-    for (int i = 0; i < 8; i++)
+    s32 baseX = (s32)pThis->m8_position.m0_X + readSaturnS32(offsetTable + (s8)((s8)pThis->m76_directionCycle * 0xC));
+    s32 baseZ = (s32)pThis->m8_position.m8_Z - 0x30000;
+    for (int i = 7; i >= 0; i -= 2)
     {
         sVec3_FP pos;
-        pos.m0_X = baseX + (s32)((randomNumber() & 0x7FFFF) - 0x40000);
-        pos.m4_Y = 0;
-        pos.m8_Z = baseZ + (s32)((randomNumber() & 0x7FFFF) - 0x60000);
+        pos.m0_X = baseX + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
+        pos.m8_Z = baseZ + ((s32)(randomNumber() & 0x7ffff) - 0x60000);
+        BTL_A5_createWindParticle(pFile, &pos, pThis->m7A_windType);
+        pos.m0_X = baseX + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
+        pos.m8_Z = baseZ + ((s32)(randomNumber() & 0x7ffff) - 0x60000);
         BTL_A5_createWindParticle(pFile, &pos, pThis->m7A_windType);
     }
 }
@@ -679,76 +726,111 @@ static void BTL_A5_createCorridorParticle(npcFileDeleter* pFileBundle, sVec3_FP*
     }
 }
 
+struct sBTL_A5_CorridorTask : public s_workAreaTemplate<sBTL_A5_CorridorTask>
+{
+    sVec3_FP m8_position;
+    u32 m74_flags;
+    s16 m78_directionCycle;
+    // size 0x7C
+};
+
 // 0605a954
-static void BTL_A5_corridorTask_Init(sVdp2PlaneTask* pThis)
+static void BTL_A5_corridorTask_Init(sBTL_A5_CorridorTask* pThis)
 {
     allocateNPC(pThis, 0x16);
 
-    sVec3_FP dragonPos;
-    dragonPos.m0_X = gBattleManager->m10_battleOverlay->m18_dragon->m8_position.m0_X;
-    dragonPos.m4_Y = gBattleManager->m10_battleOverlay->m18_dragon->m8_position.m4_Y;
-    dragonPos.m8_Z = gBattleManager->m10_battleOverlay->m18_dragon->m8_position.m8_Z;
+    s_battleDragon* pDragon = gBattleManager->m10_battleOverlay->m18_dragon;
+    pThis->m8_position = pDragon->m8_position;
+    sVec3_FP pos = pDragon->m8_position;
 
+    sSaturnPtr offsetTable = g_BTL_A5->getSaturnPtr(0x060af8a4);
     npcFileDeleter* pFile = dramAllocatorEnd[0x16].mC_fileBundle;
-    sSaturnPtr offsetTable = g_BTL_A5->getSaturnPtr(0x060af8c8);
-
-    for (int group = 3; group >= 0; group--)
+    for (int entry = 3; entry >= 0; entry--)
     {
-        s32 offX = readSaturnS32(offsetTable + group * 12);
-        s32 offY = readSaturnS32(offsetTable + group * 12 + 4);
-        s32 offZ = readSaturnS32(offsetTable + group * 12 + 8);
-        for (int i = 0; i < 8; i++)
+        sSaturnPtr offset = offsetTable + entry * 0xC;
+        s32 baseX = (s32)pos.m0_X + readSaturnS32(offset);
+        s32 baseY = (s32)pos.m4_Y + readSaturnS32(offset + 4);
+        s32 baseZ = (s32)pos.m8_Z + readSaturnS32(offset + 8);
+        for (int i = 7; i >= 0; i -= 2)
         {
-            sVec3_FP pos;
-            pos.m0_X = dragonPos.m0_X + offX + (s32)((randomNumber() & 0x7FFFF) - 0x40000);
-            pos.m4_Y = 0;
-            pos.m8_Z = dragonPos.m8_Z + offZ + (s32)((randomNumber() & 0x7FFFF) - 0x40000);
+            pos.m0_X = baseX + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
+            pos.m4_Y = baseY;
+            pos.m8_Z = baseZ + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
+            BTL_A5_createCorridorParticle(pFile, &pos);
+            pos.m0_X = baseX + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
+            pos.m4_Y = baseY;
+            pos.m8_Z = baseZ + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
             BTL_A5_createCorridorParticle(pFile, &pos);
         }
+    }
+
+    pThis->m78_directionCycle = 3;
+    s32 baseX = (s32)pThis->m8_position.m0_X + readSaturnS32(offsetTable + (s8)((s8)pThis->m78_directionCycle * 0xC));
+    s32 baseZ = (s32)pThis->m8_position.m8_Z - 0x300000;
+    for (int i = 7; i >= 0; i -= 2)
+    {
+        pos.m0_X = baseX + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
+        pos.m4_Y = 0;
+        pos.m8_Z = baseZ + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
+        BTL_A5_createCorridorParticle(pFile, &pos);
+        pos.m0_X = baseX + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
+        pos.m4_Y = 0;
+        pos.m8_Z = baseZ + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
+        BTL_A5_createCorridorParticle(pFile, &pos);
     }
 }
 
 // 0605ac48
-static void BTL_A5_corridorTask_Update(sVdp2PlaneTask* pThis)
+static void BTL_A5_corridorTask_Update(sBTL_A5_CorridorTask* pThis)
 {
+    npcFileDeleter* pFile = dramAllocatorEnd[0x16].mC_fileBundle;
     if (gBattleManager->m10_battleOverlay->m8_gridTask->m1C8_flags & 0x40)
     {
+        if ((pThis->m74_flags & 1) == 0)
+        {
+            pFile->getTask()->markPaused();
+            pThis->m74_flags |= 1;
+        }
         return;
     }
 
-    s32 dragonZ = gBattleManager->m10_battleOverlay->m18_dragon->m8_position.m8_Z;
-    if (dragonZ < (s32)pThis->mC_cameraPosition.m8_Z - 0x100000)
+    if (pThis->m74_flags & 1)
     {
-        pThis->mC_cameraPosition.m0_X = gBattleManager->m10_battleOverlay->m18_dragon->m8_position.m0_X;
-        pThis->mC_cameraPosition.m4_Y = gBattleManager->m10_battleOverlay->m18_dragon->m8_position.m4_Y;
-        pThis->mC_cameraPosition.m8_Z = gBattleManager->m10_battleOverlay->m18_dragon->m8_position.m8_Z;
+        pFile->getTask()->clearPaused();
+        pThis->m74_flags &= ~1;
+    }
 
-        sSaturnPtr offsetTable = g_BTL_A5->getSaturnPtr(0x060af8a4);
-        npcFileDeleter* pFile = dramAllocatorEnd[0x16].mC_fileBundle;
-
-        s8 dirIdx = (s8)((pThis->m38 >> 8) & 0xFF);
-        pThis->m38--;
-        if ((s16)pThis->m38 < 0)
+    s_battleDragon* pDragon = gBattleManager->m10_battleOverlay->m18_dragon;
+    if (pDragon->m8_position.m8_Z < pThis->m8_position.m8_Z - 0x100000)
+    {
+        pThis->m8_position = pDragon->m8_position;
+        pThis->m78_directionCycle--;
+        if (pThis->m78_directionCycle < 0)
         {
-            pThis->m38 = 3;
+            pThis->m78_directionCycle = 3;
         }
 
-        s32 baseX = (s32)pThis->mC_cameraPosition.m0_X + readSaturnS32(offsetTable + dirIdx * 12);
-        s32 baseZ = (s32)pThis->mC_cameraPosition.m8_Z - 0x300000;
-
-        for (int i = 0; i < 8; i++)
+        sSaturnPtr offsetTable = g_BTL_A5->getSaturnPtr(0x060af8a4);
+        s32 baseX = (s32)pThis->m8_position.m0_X + readSaturnS32(offsetTable + (s8)((s8)pThis->m78_directionCycle * 0xC));
+        s32 baseZ = (s32)pThis->m8_position.m8_Z - 0x300000;
+        for (int i = 7; i >= 0; i -= 2)
         {
             sVec3_FP pos;
-            pos.m0_X = baseX + (s32)((randomNumber() & 0x7FFFF) - 0x40000);
+            pos.m0_X = baseX + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
             pos.m4_Y = 0;
-            pos.m8_Z = baseZ + (s32)((randomNumber() & 0x7FFFF) - 0x40000);
+            pos.m8_Z = baseZ + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
+            BTL_A5_createCorridorParticle(pFile, &pos);
+            pos.m0_X = baseX + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
+            pos.m4_Y = 0;
+            pos.m8_Z = baseZ + ((s32)(randomNumber() & 0x7ffff) - 0x40000);
             BTL_A5_createCorridorParticle(pFile, &pos);
         }
     }
 }
 
 // 0605ae0a
-static void BTL_A5_corridorTask_Delete(sVdp2PlaneTask*)
+static void BTL_A5_corridorTask_Delete(sBTL_A5_CorridorTask*)
+
 {
     decreaseNPCRefCount(0x16);
 }
@@ -758,13 +840,13 @@ static void BTL_A5_env_Init(sVdp2PlaneTask* pThis)
 {
     BTL_A5_env_InitVdp2(pThis);
 
-    static const sVdp2PlaneTask::TypedTaskDefinition corridorDef = {
-        (void(*)(sVdp2PlaneTask*))&BTL_A5_corridorTask_Init,
-        (void(*)(sVdp2PlaneTask*))&BTL_A5_corridorTask_Update,
+    static const sBTL_A5_CorridorTask::TypedTaskDefinition corridorDef = {
+        &BTL_A5_corridorTask_Init,
+        &BTL_A5_corridorTask_Update,
         nullptr,
         &BTL_A5_corridorTask_Delete,
     };
-    createSubTask<sVdp2PlaneTask>(pThis, &corridorDef);
+    createSubTask<sBTL_A5_CorridorTask>(pThis, &corridorDef);
 }
 
 // 0605a014

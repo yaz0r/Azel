@@ -143,7 +143,7 @@ static void BTL_A5_dualFormation_Init(sBTL_A5_DualFormation* pThis)
 
     for (int i = 0; i < pThis->mE0_entityGroup.mE_numEntities; i++)
     {
-        pThis->mE0_entityGroup.m0_entityArray[i] = BTL_A5_createEnemy(pThis, 0x060b11c8, i, 0);
+        pThis->mE0_entityGroup.m0_entityArray[i] = BTL_A5_createEnemy(pThis, &pThis->mE0_entityGroup, i, 0);
         if (pThis->mE0_entityGroup.m0_entityArray[i] == nullptr)
             pThis->mE0_entityGroup.mF_deadCount++;
     }
@@ -161,7 +161,7 @@ static void BTL_A5_dualFormation_Init(sBTL_A5_DualFormation* pThis)
 
     for (int i = 0; i < pThis->m1D0_entityGroup2.mE_numEntities; i++)
     {
-        pThis->m1D0_entityGroup2.m0_entityArray[i] = BTL_A5_createEnemy(pThis, 0x060b13b4, i, 1);
+        pThis->m1D0_entityGroup2.m0_entityArray[i] = BTL_A5_createEnemy(pThis, &pThis->m1D0_entityGroup2, i, 1);
         if (pThis->m1D0_entityGroup2.m0_entityArray[i] == nullptr)
             pThis->m1D0_entityGroup2.mF_deadCount++;
     }

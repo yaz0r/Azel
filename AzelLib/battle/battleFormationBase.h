@@ -16,7 +16,7 @@ struct sEntityGroup
 struct sFormationPositionBlock
 {
     sVec3_FP m0_position;
-    u8 mC_pad[0x18 - 0x0C];
+    sVec3_FP mC_rotation;
     sVec3_FP m18_velocity;
     u8 m24_pad[4];
     s32 m28_altitudeOffset;

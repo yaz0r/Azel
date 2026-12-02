@@ -398,6 +398,17 @@ void battleEngine_initiateEnemyMoveDragon(s8 direction, s16 agility)
     pBE->m38E = 0;
 }
 
+// 0605ab7c
+void battleEngine_initiateRetreatMove(s16 agility)
+{
+    s_battleEngine* pBE = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    pBE->m22E_dragonMoveDirection = 3;
+    battleEngine_SetBattleMode(eBattleModes::mA);
+    pBE->m27C_dragonMovementInterpolator1.m68_rate = agility;
+    pBE->m2E8_dragonMovementInterpolator2.m68_rate = agility;
+    pBE->m38E = 0;
+}
+
 // 06078440
 void BTL_A3_UrchinFormation_Update_Mode1Sub5(sAttackCommand* pAttack)
 {
