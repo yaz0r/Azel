@@ -2,6 +2,18 @@
 
 #include "battleTargetable.h"
 
+// Status ailment index: bit (1 << index) in m1C0_statusModifiers, slot in m1D8_statusTimers
+enum eDragonStatus
+{
+    eDragonStatus_stun = 0, // gun only (Revive)
+    eDragonStatus_poison = 1, // (Antidote)
+    eDragonStatus_slow = 2, // slower gauge (Restore Speed)
+    eDragonStatus_stop = 3, // cannot move around (Free Action)
+    eDragonStatus_pain = 4, // double damage taken (Anesthetic)
+    eDragonStatus_bind = 5, // fewer gauges (Unbind)
+    eDragonStatus_count = 6,
+};
+
 struct s_battleDragon : public s_workAreaTemplateWithCopy<s_battleDragon>
 {
     //0/4 are copy
@@ -25,7 +37,7 @@ struct s_battleDragon : public s_workAreaTemplateWithCopy<s_battleDragon>
     s16 m1D0;
     s16 m1D4_damageTaken;
     s16 m1D6;
-    std::array<s16, 6> m1D8_statusTimers; // indexed by status bit; [2] = poison
+    std::array<s16, eDragonStatus_count> m1D8_statusTimers; // indexed by eDragonStatus
     s16 m1E4;
     s16 m1E6_attackBuffTimer;
     s16 m1E8_defenseBuffTimer;

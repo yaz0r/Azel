@@ -340,12 +340,12 @@ static void battlePassiveAbilities_resetStatus()
 {
     s_battleDragon* pDragon = gBattleManager->m10_battleOverlay->m18_dragon;
     pDragon->m1C0_statusModifiers &= ~0x7f;
-    pDragon->m1D8_statusTimers[0] = 0;
-    pDragon->m1D8_statusTimers[1] = 0;
-    pDragon->m1D8_statusTimers[2] = 0;
-    pDragon->m1D8_statusTimers[3] = 0;
-    pDragon->m1D8_statusTimers[4] = 0;
-    pDragon->m1D8_statusTimers[5] = 0;
+    pDragon->m1D8_statusTimers[eDragonStatus_stun] = 0;
+    pDragon->m1D8_statusTimers[eDragonStatus_poison] = 0;
+    pDragon->m1D8_statusTimers[eDragonStatus_slow] = 0;
+    pDragon->m1D8_statusTimers[eDragonStatus_stop] = 0;
+    pDragon->m1D8_statusTimers[eDragonStatus_pain] = 0;
+    pDragon->m1D8_statusTimers[eDragonStatus_bind] = 0;
     s16 val = createBattleCommandMenuSub2(0x3c);
     gBattleManager->m10_battleOverlay->m4_battleEngine->m3B4.m0_max = fixedPoint::fromInteger(val);
 }
@@ -3595,22 +3595,22 @@ static p_workArea useItem_applyWeaponEffect(s16 itemId)
     {
     case m2D_revive:
         pDragon->m1C0_statusModifiers &= ~0x1;
-        pDragon->m1D8_statusTimers[0] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_stun] = 0;
         effectId = 0xF;
         break;
     case m2E_antidote:
         pDragon->m1C0_statusModifiers &= ~0x2;
-        pDragon->m1D8_statusTimers[1] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_poison] = 0;
         effectId = 0xC;
         break;
     case m2F_recover:
         pDragon->m1C0_statusModifiers &= ~0x7F;
-        pDragon->m1D8_statusTimers[0] = 0;
-        pDragon->m1D8_statusTimers[1] = 0;
-        pDragon->m1D8_statusTimers[2] = 0;
-        pDragon->m1D8_statusTimers[3] = 0;
-        pDragon->m1D8_statusTimers[4] = 0;
-        pDragon->m1D8_statusTimers[5] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_stun] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_poison] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_slow] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_stop] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_pain] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_bind] = 0;
         {
             s16 val = createBattleCommandMenuSub2(0x3C);
             gBattleManager->m10_battleOverlay->m4_battleEngine->m3B4.m0_max = (s32)val << 16;
@@ -3619,7 +3619,7 @@ static p_workArea useItem_applyWeaponEffect(s16 itemId)
         break;
     case m34_restoreSpeed:
         pDragon->m1C0_statusModifiers &= ~0x4;
-        pDragon->m1D8_statusTimers[2] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_slow] = 0;
         {
             s16 val = createBattleCommandMenuSub2(0x3C);
             gBattleManager->m10_battleOverlay->m4_battleEngine->m3B4.m0_max = (s32)val << 16;
@@ -3628,17 +3628,17 @@ static p_workArea useItem_applyWeaponEffect(s16 itemId)
         break;
     case m35_freeAction:
         pDragon->m1C0_statusModifiers &= ~0x8;
-        pDragon->m1D8_statusTimers[3] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_stop] = 0;
         effectId = 0xE;
         break;
     case m36_anesthetic:
         pDragon->m1C0_statusModifiers &= ~0x10;
-        pDragon->m1D8_statusTimers[4] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_pain] = 0;
         effectId = 0x10;
         break;
     case m37_unbind:
         pDragon->m1C0_statusModifiers &= ~0x20;
-        pDragon->m1D8_statusTimers[5] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_bind] = 0;
         effectId = 0xB;
         break;
     default:
@@ -3896,7 +3896,7 @@ static void useItemApplyEffect(s_battleEngine* pThis)
     case m33_speedChip:
     {
         pDragon->m1EA_agilityBuffTimer = -1;
-        pDragon->m1D8_statusTimers[2] = 0;
+        pDragon->m1D8_statusTimers[eDragonStatus_slow] = 0;
         pDragon->m1C0_statusModifiers &= ~0x4;
         pDragon->m1C0_statusModifiers |= 0x200;
         s16 val = createBattleCommandMenuSub2(0x3C);
@@ -4232,12 +4232,12 @@ static void battleEngine_useBerserkApplyEffect(s_battleEngine* pThis)
         {
             berserkConsumeBP(pThis, 1);
             pDragon->m1C0_statusModifiers &= ~0x7F;
-            pDragon->m1D8_statusTimers[0] = 0;
-            pDragon->m1D8_statusTimers[1] = 0;
-            pDragon->m1D8_statusTimers[2] = 0;
-            pDragon->m1D8_statusTimers[3] = 0;
-            pDragon->m1D8_statusTimers[4] = 0;
-            pDragon->m1D8_statusTimers[5] = 0;
+            pDragon->m1D8_statusTimers[eDragonStatus_stun] = 0;
+            pDragon->m1D8_statusTimers[eDragonStatus_poison] = 0;
+            pDragon->m1D8_statusTimers[eDragonStatus_slow] = 0;
+            pDragon->m1D8_statusTimers[eDragonStatus_stop] = 0;
+            pDragon->m1D8_statusTimers[eDragonStatus_pain] = 0;
+            pDragon->m1D8_statusTimers[eDragonStatus_bind] = 0;
             s16 val = createBattleCommandMenuSub2(0x3C);
             pThis->m3B4.m0_max = (s32)val << 16;
             createStatusCureVisualEffect(pThis, 10);
@@ -4259,7 +4259,7 @@ static void battleEngine_useBerserkApplyEffect(s_battleEngine* pThis)
             return;
         case 0x1C: // 0xB0 escape - agility buff + cure poison
             pDragon->m1EA_agilityBuffTimer = -1;
-            pDragon->m1D8_statusTimers[2] = 0;
+            pDragon->m1D8_statusTimers[eDragonStatus_slow] = 0;
             pDragon->m1C0_statusModifiers &= ~0x4;
             pDragon->m1C0_statusModifiers |= 0x200;
             {

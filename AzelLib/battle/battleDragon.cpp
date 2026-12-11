@@ -679,7 +679,7 @@ static void s_battleDragon_createStatusEffect(s_battleDragon* pThis, s16 statusI
 // BTL_A3::060a1300
 static void s_battleDragon_applyStatusHits(s_battleDragon* pThis)
 {
-    for (s32 i = 5; i >= 0; i--)
+    for (s32 i = eDragonStatus_bind; i >= 0; i--)
     {
         if (pThis->m8C.m54 & (1 << i))
         {
@@ -687,7 +687,7 @@ static void s_battleDragon_applyStatusHits(s_battleDragon* pThis)
             if ((pDragon->m1C0_statusModifiers & (1 << i)) == 0)
             {
                 s_battleDragon_createStatusEffect(pThis, i);
-                if (i == 2)
+                if (i == eDragonStatus_slow)
                 {
                     s16 val = createBattleCommandMenuSub2(0x3c);
                     gBattleManager->m10_battleOverlay->m4_battleEngine->m3B4.m0_max = fixedPoint::fromInteger(val);
