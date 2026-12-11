@@ -84,3 +84,4 @@ struct s_battleGrid : public s_workAreaTemplate<s_battleGrid>
 };
 
 p_workArea createBattleEnvironmentGridTask(p_workArea parent);
+void battleGrid_addCameraDeltas(const sVec3_FP* pPositionDelta, const sVec3_FP* pRotationDelta);

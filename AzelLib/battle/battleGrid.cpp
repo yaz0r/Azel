@@ -474,6 +474,45 @@ void battleGrid_draw(s_battleGrid* pThis)
     }
 }
 
+// BTL_A3::0607af7c
+void battleGrid_addCameraDeltas(const sVec3_FP* pPositionDelta, const sVec3_FP* pRotationDelta)
+{
+    s_battleGrid* pGrid = gBattleManager->m10_battleOverlay->m8_gridTask;
+    if (pPositionDelta)
+    {
+        pGrid->m28 += *pPositionDelta;
+    }
+    if (pRotationDelta)
+    {
+        pGrid->m84_cameraRotationDelta += *pRotationDelta;
+        for (int i = 0; i < 3; i++)
+        {
+            if (pGrid->m84_cameraRotationDelta[i] < 0x16c16c)
+            {
+                if (pGrid->m84_cameraRotationDelta[i] < -0x16c16b)
+                {
+                    pGrid->m84_cameraRotationDelta[i] = -0x16c16c;
+                }
+            }
+            else
+            {
+                pGrid->m84_cameraRotationDelta[i] = 0x16c16c;
+            }
+        }
+        if (gBattleManager->m10_battleOverlay->m10_inBattleDebug->mFlags[0x17])
+        {
+            vdp2PrintStatus.m14_oldPalette = vdp2PrintStatus.m10_palette;
+            vdp2PrintStatus.m10_palette = 0xb000;
+            vdp2DebugPrintSetPosition(0x14, 0x19);
+            vdp2PrintfSmallFont("%4d : %4d : %4d ",
+                (s16)(pGrid->m84_cameraRotationDelta[0].asS32() >> 16) * 0x168 >> 0xc,
+                (s16)(pGrid->m84_cameraRotationDelta[1].asS32() >> 16) * 0x168 >> 0xc,
+                (s16)(pGrid->m84_cameraRotationDelta[2].asS32() >> 16) * 0x168 >> 0xc);
+            vdp2PrintStatus.m10_palette = vdp2PrintStatus.m14_oldPalette;
+        }
+    }
+}
+
 // BTL_A3::0607deec
 void battleGrid_delete(s_battleGrid* pThis)
 {

@@ -668,6 +668,40 @@ int computeDragonDamage(int damageValue)
 
 // BTL_A3::0605bb9a createDamageDisplayNumber - implemented in battleDamageDisplay.cpp
 
+s32 createBattleCommandMenuSub2(s32 param1);
+
+// BTL_A3::0609ec10
+static void s_battleDragon_createStatusEffect(s_battleDragon* pThis, s16 statusIndex)
+{
+    Unimplemented();
+}
+
+// BTL_A3::060a1300
+static void s_battleDragon_applyStatusHits(s_battleDragon* pThis)
+{
+    for (s32 i = 5; i >= 0; i--)
+    {
+        if (pThis->m8C.m54 & (1 << i))
+        {
+            s_battleDragon* pDragon = gBattleManager->m10_battleOverlay->m18_dragon;
+            if ((pDragon->m1C0_statusModifiers & (1 << i)) == 0)
+            {
+                s_battleDragon_createStatusEffect(pThis, i);
+                if (i == 2)
+                {
+                    s16 val = createBattleCommandMenuSub2(0x3c);
+                    gBattleManager->m10_battleOverlay->m4_battleEngine->m3B4.m0_max = fixedPoint::fromInteger(val);
+                    gBattleManager->m10_battleOverlay->m18_dragon->m1C0_statusModifiers &= ~0x200;
+                }
+            }
+            else
+            {
+                gBattleManager->m10_battleOverlay->m18_dragon->m1D8_statusTimers[i] = readSaturnS16(g_BTL_GenericData->getSaturnPtr(0x60ae380) + i * 2);
+            }
+        }
+    }
+}
+
 // BTL_A3::0609ff48
 void s_battleDragon_UpdateSub4(s_battleDragon* pThis)
 {
@@ -745,31 +779,58 @@ void s_battleDragon_UpdateSub4(s_battleDragon* pThis)
                 impactForce = 0x20000;
                 break;
             }
-            MTH_Mul(impactForce, pThis->m8C.m34_impactVector.m0_X);
-            return;
-        }
-        else
-        {
-            // no new damage this frame
-            if (gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m1000)
+            sVec3_FP knockback;
+            knockback.m0_X = MTH_Mul(impactForce, pThis->m8C.m34_impactVector.m0_X);
+            knockback.m4_Y = MTH_Mul(impactForce, pThis->m8C.m34_impactVector.m4_Y);
+            knockback.m8_Z = MTH_Mul(impactForce, pThis->m8C.m34_impactVector.m8_Z);
+
+            // The original passes r15 (the stack pointer) as both factors: any stack address overflows the
+            // divider, so these saturate to +/-0x7FFFFFFF by the sign of the impact component.
+            const s32 stackPointer = 0x060ffc00;
+            sVec3_FP cameraShake;
+            cameraShake.m0_X = setDividend(stackPointer, stackPointer, pThis->m8C.m34_impactVector.m0_X);
+            cameraShake.m4_Y = setDividend(stackPointer, stackPointer, pThis->m8C.m34_impactVector.m4_Y);
+            cameraShake.m8_Z = setDividend(stackPointer, stackPointer, pThis->m8C.m34_impactVector.m8_Z);
+            cameraShake.m0_X = MTH_Mul(impactForce, cameraShake.m0_X);
+            cameraShake.m4_Y = MTH_Mul(impactForce, cameraShake.m4_Y);
+            cameraShake.m8_Z = MTH_Mul(impactForce, cameraShake.m8_Z);
+
+            s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+            if (pEngine->m38C_battleMode == eBattleModes::m8_playAttackCamera)
             {
-                if (!(pThis->m1C4 & 0x10))
+                if ((pEngine->m433_attackCameraIndex == 0) || (pEngine->m433_attackCameraIndex == 8))
                 {
-                    if (gBattleManager->m10_battleOverlay->m18_dragon->m1C0_statusModifiers & 0x400)
-                    {
-                        pThis->m1D4_damageTaken = 0;
-                    }
+                    battleGrid_addCameraDeltas(nullptr, &cameraShake);
                 }
-                else if (pThis->m1D4_damageTaken > -1)
+            }
+            else
+            {
+                battleGrid_addCameraDeltas(nullptr, &cameraShake);
+            }
+            s_battleDragon_applyStatusHits(pThis);
+            incrementAnimationRootY(&gDragonState->m78_animData, knockback.m0_X);
+            incrementAnimationRootX(&gDragonState->m78_animData, knockback.m4_Y);
+            incrementAnimationRootZ(&gDragonState->m78_animData, knockback.m8_Z);
+        }
+
+        if (gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m1000)
+        {
+            if (!(pThis->m1C4 & 0x10))
+            {
+                if (gBattleManager->m10_battleOverlay->m18_dragon->m1C0_statusModifiers & 0x400)
                 {
-                    pThis->m1C4 &= ~0x10;
-                    sVec3_FP damageOffset = sVec3_FP(0, 0, fixedPoint::fromS32(0x1000));
-                    createDamageDisplayNumber(pThis, pThis->m1D4_damageTaken, &damageOffset, 1);
                     pThis->m1D4_damageTaken = 0;
-                    if (mainGameState.gameStats.m10_currentHP < 1)
-                    {
-                        playSystemSoundEffect(0xF);
-                    }
+                }
+            }
+            else if (pThis->m1D4_damageTaken > -1)
+            {
+                pThis->m1C4 &= ~0x10;
+                sVec3_FP damageOffset = sVec3_FP(0, 0, fixedPoint::fromS32(0x1000));
+                createDamageDisplayNumber(pThis, pThis->m1D4_damageTaken, &damageOffset, 1);
+                pThis->m1D4_damageTaken = 0;
+                if (mainGameState.gameStats.m10_currentHP < 1)
+                {
+                    playSystemSoundEffect(0xF);
                 }
             }
         }

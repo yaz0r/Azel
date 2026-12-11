@@ -25,12 +25,7 @@ struct s_battleDragon : public s_workAreaTemplateWithCopy<s_battleDragon>
     s16 m1D0;
     s16 m1D4_damageTaken;
     s16 m1D6;
-    s16 m1D8;
-    s16 m1DA;
-    s16 m1DC_poisonTimer;
-    s16 m1DE;
-    s16 m1E0;
-    s16 m1E2;
+    std::array<s16, 6> m1D8_statusTimers; // indexed by status bit; [2] = poison
     s16 m1E4;
     s16 m1E6_attackBuffTimer;
     s16 m1E8_defenseBuffTimer;

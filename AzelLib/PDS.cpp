@@ -62,9 +62,21 @@ void initPauseSatus()
 
 s32 setDividend(s32 r4, s32 r5, s32 divisor)
 {
-    assert(divisor);
     s64 divident = (s64)r4 * (s64)r5;
-    return (s32)(divident / divisor);
+    if (divisor != 0)
+    {
+        s64 quotient = divident / divisor;
+        if ((quotient > INT32_MIN) && (quotient <= INT32_MAX))
+        {
+            return (s32)quotient;
+        }
+        if ((quotient == INT32_MIN) && (divisor > 0) && ((divident % divisor) == 0))
+        {
+            return INT32_MIN;
+        }
+    }
+    // DIVU overflow (OVFIE clear): the quotient saturates
+    return (((s32)(divident >> 32)) ^ divisor) < 0 ? INT32_MIN : INT32_MAX;
 }
 
 fixedPoint FP_Mul(fixedPoint r4, fixedPoint r5)
