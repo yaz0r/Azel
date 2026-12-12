@@ -16,6 +16,10 @@
 #include "kernel/graphicalObject.h"
 #include "kernel/animation.h"
 #include "kernel/fileBundle.h"
+#include "kernel/vdp1AnimatedQuad.h"
+#include "kernel/vdp1Allocator.h"
+#include "battle/gunShotRootTask.h"
+#include "battle/battleTargetable.h"
 #include "audio/systemSounds.h"
 #include "town/town.h"
 #include "commonOverlay.h"
@@ -59,10 +63,115 @@ static void BTL_A5_enemySingle_createChargeEffect(p_workArea pParent, sVec3_FP* 
     Unimplemented();
 }
 
+// Energy ball thrown at the dragon
+struct sBTL_A5_SunaProjectile : public s_workAreaTemplateWithCopy<sBTL_A5_SunaProjectile>
+{
+    sAnimatedQuad m8_quad;
+    sVec3_FP m14_position;
+    sVec3_FP m20_velocity;
+    s16 m2C_delay;
+    s16 m2E_lifetime;
+    s32 m34_type;
+    s32 m48_hasHit;
+    s16 m4C_damage;
+    u8 m4E_statusHits;
+    sVec3_FP m50_acceleration;
+    // size 0x5C
+};
+
+// 060542b4
+static void BTL_A5_sunaProjectile_checkHit(sBTL_A5_SunaProjectile* pThis)
+{
+    if (pThis->m48_hasHit == 0)
+    {
+        s_battleDragon* pDragon = gBattleManager->m10_battleOverlay->m18_dragon;
+        sVec3_FP projectileView;
+        transformAndAddVecByCurrentMatrix(&pThis->m14_position, &projectileView);
+        sVec3_FP dragonView;
+        transformAndAddVecByCurrentMatrix(&pDragon->m8_position, &dragonView);
+        sVec3_FP hitPosition;
+        if (sGunShotTask_UpdateSub0(&projectileView, fixedPoint(0x2000), &dragonView, fixedPoint(0x1000), &hitPosition) > 0)
+        {
+            applyDamageToDragon(pDragon->m8C, pThis->m4C_damage, hitPosition, 2, sVec3_FP(0, 0, 0), pThis->m4E_statusHits);
+            pThis->m48_hasHit = 1;
+            pThis->m_DrawMethod = nullptr;
+            pThis->getTask()->markFinished();
+        }
+    }
+}
+
+// 06054160
+static void BTL_A5_sunaProjectile_Update(sBTL_A5_SunaProjectile* pThis)
+{
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    pThis->m14_position.m0_X += pEngine->m1A0_battleAutoScrollDelta.m0_X;
+    pThis->m14_position.m4_Y += pEngine->m1A0_battleAutoScrollDelta.m4_Y;
+    pThis->m14_position.m8_Z += pEngine->m1A0_battleAutoScrollDelta.m8_Z;
+    sGunShotTask_UpdateSub4(&pThis->m8_quad);
+    if (pThis->m2C_delay-- < 1)
+    {
+        s_battleDragon* pDragon = gBattleManager->m10_battleOverlay->m18_dragon;
+        pThis->m50_acceleration.m0_X = (((s32)pDragon->m8_position.m0_X - (s32)pThis->m14_position.m0_X) >> 7) - ((s32)pThis->m20_velocity.m0_X >> 3);
+        pThis->m50_acceleration.m4_Y = (((s32)pDragon->m8_position.m4_Y - (s32)pThis->m14_position.m4_Y) >> 7) - ((s32)pThis->m20_velocity.m4_Y >> 3);
+        pThis->m50_acceleration.m8_Z = (((s32)pDragon->m8_position.m8_Z - (s32)pThis->m14_position.m8_Z) >> 7) - ((s32)pThis->m20_velocity.m8_Z >> 3);
+        pThis->m20_velocity.m0_X += pThis->m50_acceleration.m0_X;
+        pThis->m20_velocity.m4_Y += pThis->m50_acceleration.m4_Y;
+        pThis->m20_velocity.m8_Z += pThis->m50_acceleration.m8_Z;
+        pThis->m14_position.m0_X += pThis->m20_velocity.m0_X;
+        pThis->m14_position.m4_Y += pThis->m20_velocity.m4_Y;
+        pThis->m14_position.m8_Z += pThis->m20_velocity.m8_Z;
+        BTL_A5_sunaProjectile_checkHit(pThis);
+        if (pThis->m2E_lifetime-- < 0)
+        {
+            pThis->m_DrawMethod = nullptr;
+            pThis->getTask()->markFinished();
+        }
+    }
+}
+
+// 06054290
+static void BTL_A5_sunaProjectile_Draw(sBTL_A5_SunaProjectile* pThis)
+{
+    drawProjectedParticle(&pThis->m8_quad, &pThis->m14_position);
+}
+
 // 06054080
 static void BTL_A5_enemySingle_createAttackEffect(p_workArea pParent, sVec3_FP* pPosition, sVec3_FP* pVelocity, s32 type)
 {
-    Unimplemented();
+    static const sBTL_A5_SunaProjectile::TypedTaskDefinition def = {
+        nullptr,
+        &BTL_A5_sunaProjectile_Update,
+        &BTL_A5_sunaProjectile_Draw,
+        nullptr,
+    };
+    static const std::vector<sVdp1Quad> smallSprite = initVdp1Quad(g_BTL_A5->getSaturnPtr(0x060afafc));
+    static const std::vector<sVdp1Quad> largeSprite = initVdp1Quad(g_BTL_A5->getSaturnPtr(0x060afe44));
+
+    sBTL_A5_SunaProjectile* pThis = createSiblingTaskWithCopy<sBTL_A5_SunaProjectile>((s_workAreaCopy*)pParent, &def);
+    if (pThis == nullptr)
+        return;
+
+    pThis->m4_vd1Allocation = dramAllocatorEnd[0xC].mC_fileBundle->m4_vd1Allocation;
+    u16 vdp1Memory = pThis->m4_vd1Allocation->m4_vdp1Memory;
+    pThis->m34_type = type;
+    pThis->m48_hasHit = 0;
+    pThis->m2E_lifetime = 0x4B;
+    pThis->m2C_delay = randomNumber() & 9;
+    pThis->m4E_statusHits = 0;
+    pThis->m20_velocity = *pVelocity;
+    pThis->m14_position = *pPosition;
+    if ((pThis->m34_type == 1) || (pThis->m34_type == 2) || (pThis->m34_type != 3))
+    {
+        particleInitSub(&pThis->m8_quad, vdp1Memory, &smallSprite);
+        pThis->m4E_statusHits = 0;
+        pThis->m4C_damage = 0x18;
+    }
+    else
+    {
+        particleInitSub(&pThis->m8_quad, vdp1Memory, &largeSprite);
+        pThis->m4C_damage = 0x21;
+        pThis->m4E_statusHits = 8;
+    }
 }
 
 // 0605c688
