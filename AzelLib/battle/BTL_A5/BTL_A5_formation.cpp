@@ -165,13 +165,7 @@ static void BTL_A5_formation_chooseAttack(sBTL_A5_FormationTask* pThis)
 }
 
 // 06070e0e
-static void BTL_A5_createVoiceText(p_workArea pParent, s16 textIndex, s16 duration, const char* pcmName)
-{
-    Unimplemented();
-}
-
-// 060a40d2
-static void BTL_A5_formation_drawDebug(sBTL_A5_FormationTask* pThis, sSaturnPtr stateNames)
+void BTL_A5_createVoiceText(p_workArea pParent, s16 textIndex, s16 duration, const char* pcmName)
 {
     Unimplemented();
 }
@@ -314,7 +308,7 @@ static void BTL_A5_formationTask_Update(sBTL_A5_FormationTask* pThis)
         }
         if (gBattleManager->m10_battleOverlay->m10_inBattleDebug->mFlags[0x1a])
         {
-            BTL_A5_formation_drawDebug(pThis, g_BTL_A5->getSaturnPtr(0x060b0cfc));
+            formationDrawDebug(pThis, g_BTL_A5->getSaturnPtr(0x060b0cfc));
         }
     }
     else

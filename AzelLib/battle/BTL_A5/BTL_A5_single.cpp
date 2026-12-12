@@ -1,249 +1,167 @@
 #include "PDS.h"
 #include "BTL_A5_single.h"
 #include "BTL_A5_data.h"
+#include "BTL_A5_enemy.h"
 #include "BTL_A5_formation.h"
 #include "battle/battleManager.h"
 #include "battle/battleOverlay.h"
 #include "battle/battleEngine.h"
 #include "battle/battleEngineSub0.h"
+#include "battle/battleDragon.h"
 #include "battle/battleEnemyLifeMeter.h"
-#include "battle/battleTargetable.h"
-#include "battle/battleDamageDisplay.h"
+#include "battle/battleEnemyModels.h"
 #include "battle/battleDebris.h"
 #include "battle/battleDebug.h"
 #include "battle/battleTextDisplay.h"
 #include "kernel/graphicalObject.h"
 #include "kernel/animation.h"
 #include "kernel/fileBundle.h"
-#include "mainMenuDebugTasks.h"
 #include "audio/systemSounds.h"
 #include "town/town.h"
+#include "commonOverlay.h"
 
-void setupConditionalLightColor(int param_1);
-void clearLightColor();
 void battleEngine_UpdateSub1Sub0(s32 param_1);
-void initBattleTargetables(p_workArea pThis, s_3dModel* pModel, s16* param3, std::vector<sBattleTargetable>& param4, std::vector<sVec3_FP>& param5);
-void increaseStatsCount(int statIndex);
+void battleEngine_displayAttackName(int param1, int param2, int param3);
+void battleEngine_PlayAttackCamera(int param1);
 
-struct sBTL_A5_SingleEnemy : public s_workAreaTemplateWithCopy<sBTL_A5_SingleEnemy>
+// The enemy's motion and interp rate are updated as an sFormationPositionBlock
+static_assert(sizeof(sBattleGenericEnemyMotion) == 0x78);
+static_assert(sizeof(sFormationPositionBlock) == 0x7C);
+
+struct sBTL_A5_SingleEnemy : public s_workAreaTemplateWithArgAndBase<sBTL_A5_SingleEnemy, sBattleGenericEnemy>
 {
-    s_fileBundle* m0_fileBundle;
-    u32 m14_flags;
-    s32 m1C_entityIndex;
-    s16 m24_counter1;
-    s16 m26_counter2;
-    u8 m28_state;
-    u8 m29_modelCount;
-    std::vector<s_3dModel> m2C_models;
-    sVec3_FP m30_position;
-    sVec3_FP m3C_rotation;
-    sVec3_FP m48_scaledAutoScroll;
-    u8 m54_pad[0x60 - 0x54];
-    sVec3_FP m60_targetPosition;
-    s32 m6C_deathRotX;
-    u8 m70_pad[0x84 - 0x70];
-    sVec3_FP m84_displayRotation;
-    sVec3_FP m90_initialPosition;
-    sVec3_FP m9C_targetRotation;
-    s32 mA8_soundEffectId;
-    sEnemyLifeMeterTask* mAC_lifeMeter;
-    s16 mB0;
-    s16 mB2_health;
-    s16 mB4;
-    s16 mB6_numTargetables;
-    std::vector<sBattleTargetable> mC0_targetables;
-    std::vector<sVec3_FP> mC4_targetablePositions;
-    u8 mCC_pad[0x14C - 0xCC];
-    s16 m14C_lightColor;
-    u8 m14E_pad[0x158 - 0x14E];
-    sBTL_A5_FormationTask* m158_formation;
-    s_3dModel m15C_collisionModel;
-    s32 m16C_isLead;
-    u8 m170_pad2[0x17C - 0x170];
-    s16 m17C_hitFlashCount;
-    s16 m17E_hitFlashColor;
-    u8 m180_pad3[0x1AC - 0x180];
+    p_workArea m8_parent;
+    s16 m20_counter;
+    s16 m24_counter;
+    sBTL_A5_SingleGroup* m158_group;
+    s_3dModel m15C_shadowModel;
     sVec3_FP m1AC_shadowPosition;
-    u8 m1B8_pad3[0x1BC - 0x1B8];
-    s32 m1BC_isLead2;
+    s32 m1B8_isLead;
+    s16 m1BC;
     // size 0x1C0
 };
 
-// 060a3bc0 - shared main model draw
-static void BTL_A5_singleEnemy_DrawMain(sBTL_A5_SingleEnemy* pThis)
+struct sBTL_A5_SingleFormation : public s_workAreaTemplateWithCopy<sBTL_A5_SingleFormation>
 {
-    if (pThis->m14_flags & 0x800000)
-        setupConditionalLightColor(pThis->m14C_lightColor);
-    for (int i = 0; i < pThis->m29_modelCount; i++)
-    {
-        pushCurrentMatrix();
-        translateCurrentMatrix(&pThis->m30_position);
-        rotateCurrentMatrixYXZ(&pThis->m3C_rotation);
-        s_3dModel* pModel = &pThis->m2C_models[i];
-        pModel->m18_drawFunction(pModel);
-        popMatrix();
-    }
-    if (pThis->m14_flags & 0x800000)
-    {
-        pThis->m14_flags &= ~0x800000;
-        clearLightColor();
-    }
-}
+    s16 m24_counter1;
+    s16 m26_counter2;
+    u8 m28_state;
+    sFormationPositionBlock m2C_posBlock;
+    sBTL_A5_SingleGroup mE0_group;
+    s8 m10C_moveCounter;
+    s8 m10D_leadsAttack;
+    // size 0x110
+};
 
-// 0605c4cc
-static void BTL_A5_singleEnemy_Draw(sBTL_A5_SingleEnemy* pThis)
-{
-    BTL_A5_singleEnemy_DrawMain(pThis);
-    pThis->m1AC_shadowPosition.m0_X = pThis->m30_position.m0_X;
-    pThis->m1AC_shadowPosition.m4_Y = 0;
-    pThis->m1AC_shadowPosition.m8_Z = pThis->m30_position.m8_Z + 0x1000;
-    pushCurrentMatrix();
-    translateCurrentMatrix(&pThis->m1AC_shadowPosition);
-    pThis->m15C_collisionModel.m18_drawFunction(&pThis->m15C_collisionModel);
-    popMatrix();
-}
-
-// 060a36d6
-static s32 BTL_A5_enemy_damageCheck(sBTL_A5_SingleEnemy* pThis)
-{
-    Unimplemented();
-    return 0;
-}
-
-// 060a3b74
-static void BTL_A5_enemy_hitReaction(sBTL_A5_SingleEnemy* pThis, void (*callback)(sBTL_A5_SingleEnemy*))
-{
-    if (!(pThis->m14_flags & 0x40000000))
-    {
-        pThis->m14_flags |= 0x40000000;
-        if (callback)
-        {
-            callback(pThis);
-        }
-    }
-}
-
-// 0605bdfa
-static void BTL_A5_singleEnemy_onDamaged(sBTL_A5_SingleEnemy* pThis)
-{
-    pThis->m48_scaledAutoScroll[1] = 0x1000;
-    pThis->m6C_deathRotX = 0xaaaaaa;
-    pThis->m28_state = 3;
-}
-
-// 060a23c0
-static void FUN_BTL_A5_060a23c0(sVec3_FP* position, s32 param2)
+// 0605c51c
+static void BTL_A5_enemySingle_createChargeEffect(p_workArea pParent, sVec3_FP* pPosition, sSaturnPtr spriteData)
 {
     Unimplemented();
 }
 
-// 0605c42a
-static void BTL_A5_singleEnemy_updateShadow(sBTL_A5_SingleEnemy* pThis)
+// 06054080
+static void BTL_A5_enemySingle_createAttackEffect(p_workArea pParent, sVec3_FP* pPosition, sVec3_FP* pVelocity, s32 type)
 {
     Unimplemented();
 }
 
-// 0605c2bc
-static void BTL_A5_singleEnemy_updatePositionFromFormation(sBTL_A5_SingleEnemy* pThis)
+// 0605c688
+static void BTL_A5_enemySingle_createSandEffect(p_workArea pParent, sVec3_FP* pPosition, sVec3_FP* pVelocity, s32 type)
 {
-    s32* formationPositions = *(s32**)(((u8*)pThis->m158_formation) + 8);
-    pThis->m60_targetPosition[0] = formationPositions[pThis->m1C_entityIndex * 3 + 0];
-    pThis->m60_targetPosition[1] = formationPositions[pThis->m1C_entityIndex * 3 + 1];
-    pThis->m60_targetPosition[2] = formationPositions[pThis->m1C_entityIndex * 3 + 2];
-    FUN_BTL_A5_060a23c0(&pThis->m30_position, *(s32*)(((u8*)pThis->m158_formation) + 4));
-    BTL_A5_singleEnemy_updateShadow(pThis);
-}
-
-// 0605c34c
-static bool BTL_A5_singleEnemy_applyAutoScrollAndCheckDistance(sBTL_A5_SingleEnemy* pThis)
-{
-    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
-    pThis->m48_scaledAutoScroll[0] = MTH_Mul(0x20000, pEngine->m1A0_battleAutoScrollDelta.m0_X);
-    pThis->m48_scaledAutoScroll[1] = MTH_Mul(0x20000, pEngine->m1A0_battleAutoScrollDelta.m4_Y);
-    pThis->m48_scaledAutoScroll[2] = MTH_Mul(0x20000, pEngine->m1A0_battleAutoScrollDelta.m8_Z);
-    pThis->m30_position[0] = pThis->m30_position[0] + pThis->m48_scaledAutoScroll[0];
-    pThis->m30_position[1] = pThis->m30_position[1] + pThis->m48_scaledAutoScroll[1];
-    pThis->m30_position[2] = pThis->m30_position[2] + pThis->m48_scaledAutoScroll[2];
-    s32* formationCenter = *(s32**)(((u8*)pThis->m158_formation) + 4);
-    pThis->m60_targetPosition[0] = pThis->m90_initialPosition[0] + formationCenter[0];
-    pThis->m60_targetPosition[1] = pThis->m90_initialPosition[1] + formationCenter[1];
-    pThis->m60_targetPosition[2] = pThis->m90_initialPosition[2] + formationCenter[2];
-    pThis->m60_targetPosition[0] = pThis->m60_targetPosition[0] - pThis->m30_position[0];
-    pThis->m60_targetPosition[1] = pThis->m60_targetPosition[1] - pThis->m30_position[1];
-    pThis->m60_targetPosition[2] = pThis->m60_targetPosition[2] - pThis->m30_position[2];
-    BTL_A5_singleEnemy_updateShadow(pThis);
-    return pThis->m60_targetPosition[2] >= 0;
+    Unimplemented();
 }
 
 // 0605c7a8
-static void BTL_A5_singleEnemy_createGroundEffect(npcFileDeleter* param1, sVec3_FP* param2, sVec3_FP* param3, s32 param4)
+static void BTL_A5_enemySingle_createGroundEffect(npcFileDeleter* pParent, sVec3_FP* pPosition, sVec3_FP* pVelocity, s32 type)
 {
     Unimplemented();
 }
 
-// 060a411c
-static void BTL_A5_enemy_debugDisplay(sBTL_A5_SingleEnemy* pThis, const char** nameTable, s32 row)
+// 0605bdfa
+static void BTL_A5_enemySingle_onHit(sBattleGenericEnemy* pThis)
 {
-    vdp2DebugPrintSetPosition(1, row);
-    vdp2PrintfSmallFont("%2d:", pThis->m1C_entityIndex);
-    vdp2DebugPrintSetPosition(4, row);
-    vdp2PrintfSmallFont("%s", nameTable[pThis->m28_state]);
-    vdp2DebugPrintSetPosition(8, row);
-    vdp2PrintfSmallFont("%4d", (s32)pThis->mB2_health);
-    Unimplemented(); // FUN_060a3d58 - per-targetable debug display
+    pThis->m30_motion.m18_velocity.m4_Y = 0x1000;
+    pThis->m30_motion.m3C_rotationVelocity.m0_X = 0xaaaaaa;
+    pThis->m28_state = 3;
 }
 
-// 06061cf0
-static void BTL_A5_increaseKillCount()
+// 0605c456
+static void BTL_A5_enemySingle_spawnFootstep(sBTL_A5_SingleEnemy* pThis, s32 offsetX)
 {
-    increaseStatsCount(8);
+    sVec3_FP position = pThis->m30_motion.m0_position;
+    position.m0_X += offsetX;
+    position.m4_Y -= 0x1800;
+    position.m8_Z += 0x600;
+    sVec3_FP velocity;
+    velocity.m0_X = 0;
+    velocity.m4_Y = 0;
+    velocity.m8_Z = 0;
+    BTL_A5_enemySingle_createSandEffect(pThis, &position, &velocity, 4);
 }
 
-// 060a3750
-static void BTL_A5_enemy_cleanup(sBTL_A5_SingleEnemy* pThis, void (*callback)(sBTL_A5_SingleEnemy*))
+// 0605c42a
+static void BTL_A5_enemySingle_updateFootsteps(sBTL_A5_SingleEnemy* pThis)
 {
-    pThis->m14_flags |= 0x80000000;
-    pThis->m14_flags &= ~0x40000000;
-    if (callback)
+    s32 step = intDivide(3, (s16)pThis->m2C_models[0].m16_previousAnimationFrame).asS32();
+    if (step == 5)
     {
-        callback(pThis);
+        BTL_A5_enemySingle_spawnFootstep(pThis, 0x1800);
     }
-    if (!(pThis->m14_flags & 0x10000000))
+    else if (step == 1)
     {
-        pThis->m14_flags |= 0x10000000;
-        for (int i = 0; i < pThis->m29_modelCount; i++)
-        {
-            s_3dModel* pModel = &pThis->m2C_models[i];
-            for (int j = 0; j < pThis->mC0_targetables.size(); j++)
-            {
-                deleteTargetable(&pThis->mC0_targetables[j]);
-            }
-        }
+        BTL_A5_enemySingle_spawnFootstep(pThis, -0x2800);
     }
+}
+
+// 0605c2bc
+static void BTL_A5_enemySingle_followFormation(sBTL_A5_SingleEnemy* pThis)
+{
+    pThis->m30_motion.m30_targetPosition = readSaturnVec3(pThis->m158_group->m8_dataTable + pThis->m1C_entityIndex * 0xC);
+    formationUpdatePosition(reinterpret_cast<sFormationPositionBlock*>(&pThis->m30_motion), &pThis->m158_group->m4_positionBlock->m0_position);
+    BTL_A5_enemySingle_updateFootsteps(pThis);
+}
+
+// 0605c34c
+static bool BTL_A5_enemySingle_returnToFormation(sBTL_A5_SingleEnemy* pThis)
+{
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    pThis->m30_motion.m18_velocity.m0_X = MTH_Mul(0x20000, pEngine->m1A0_battleAutoScrollDelta.m0_X);
+    pThis->m30_motion.m18_velocity.m4_Y = MTH_Mul(0x20000, pEngine->m1A0_battleAutoScrollDelta.m4_Y);
+    pThis->m30_motion.m18_velocity.m8_Z = MTH_Mul(0x20000, pEngine->m1A0_battleAutoScrollDelta.m8_Z);
+    pThis->m30_motion.m0_position.m0_X += pThis->m30_motion.m18_velocity.m0_X;
+    pThis->m30_motion.m0_position.m4_Y += pThis->m30_motion.m18_velocity.m4_Y;
+    pThis->m30_motion.m0_position.m8_Z += pThis->m30_motion.m18_velocity.m8_Z;
+    sVec3_FP* pFormationPosition = &pThis->m158_group->m4_positionBlock->m0_position;
+    pThis->m30_motion.m30_targetPosition.m0_X = pThis->m30_motion.m60_positionOffset.m0_X + pFormationPosition->m0_X;
+    pThis->m30_motion.m30_targetPosition.m4_Y = pThis->m30_motion.m60_positionOffset.m4_Y + pFormationPosition->m4_Y;
+    pThis->m30_motion.m30_targetPosition.m8_Z = pThis->m30_motion.m60_positionOffset.m8_Z + pFormationPosition->m8_Z;
+    pThis->m30_motion.m30_targetPosition.m0_X -= pThis->m30_motion.m0_position.m0_X;
+    pThis->m30_motion.m30_targetPosition.m4_Y -= pThis->m30_motion.m0_position.m4_Y;
+    pThis->m30_motion.m30_targetPosition.m8_Z -= pThis->m30_motion.m0_position.m8_Z;
+    BTL_A5_enemySingle_updateFootsteps(pThis);
+    return (s32)pThis->m30_motion.m30_targetPosition.m8_Z >= 0;
 }
 
 // 0605be3c
-static void BTL_A5_singleEnemy_Update(sBTL_A5_SingleEnemy* pThis)
+static void BTL_A5_enemySingle_Update(sBTL_A5_SingleEnemy* pThis)
 {
-    s32 damaged = BTL_A5_enemy_damageCheck(pThis);
-    if (damaged == 1)
+    if (battleGenericEnemy_updateDamage(pThis) == 1)
     {
-        s32 bitMask = shiftLeft32(1, pThis->m1C_entityIndex);
-        ((u8*)pThis->m158_formation)[0xF0] |= (u8)bitMask;
-        pThis->m14_flags &= ~0x06000000;
+        pThis->m158_group->m13_attackingMask |= (u8)shiftLeft32(1, pThis->m1C_entityIndex);
+        pThis->m14_flags &= 0xf9ffffff;
         if (pThis->mB2_health < 1)
         {
-            BTL_A5_enemy_cleanup(pThis, nullptr);
+            battleGenericEnemy_cleanup(pThis, nullptr);
             playSystemSoundEffect(0x66);
-            BTL_A5_increaseKillCount();
-            ((u8*)pThis->mAC_lifeMeter)[0x31] |= 1;
-            ((u8*)pThis->mAC_lifeMeter)[0x31] |= 8;
+            BTL_A5_countEnemyKilled();
+            pThis->mAC_lifeMeter->m31 |= 1;
+            pThis->mAC_lifeMeter->m31 |= 8;
             pThis->m28_state = 7;
         }
         else
         {
             playSystemSoundEffect(0x65);
-            BTL_A5_enemy_hitReaction(pThis, &BTL_A5_singleEnemy_onDamaged);
+            battleGenericEnemy_startHitReaction(pThis, &BTL_A5_enemySingle_onHit);
         }
     }
 
@@ -251,259 +169,549 @@ static void BTL_A5_singleEnemy_Update(sBTL_A5_SingleEnemy* pThis)
     {
     case 0:
         stepAnimation(&pThis->m2C_models[0]);
-        BTL_A5_singleEnemy_updatePositionFromFormation(pThis);
-        if (pThis->m14_flags & 0x04000000)
+        BTL_A5_enemySingle_followFormation(pThis);
+        if (pThis->m14_flags & 0x4000000)
         {
             pThis->m28_state = 1;
-            // 0605c51c: create attack particle based on lead status
-            Unimplemented();
-            char* formationByte = (char*)((u8*)pThis->m158_formation + 0x12);
-            s32 rnd = performModulo2(3, randomNumber());
-            *formationByte += (char)rnd;
+            if (pThis->m1B8_isLead == 1)
+            {
+                BTL_A5_enemySingle_createChargeEffect(pThis, pThis->m2C_models[0].m54_targetables[2].m8, g_BTL_A5->getSaturnPtr(0x060afe44));
+            }
+            else
+            {
+                BTL_A5_enemySingle_createChargeEffect(pThis, pThis->m2C_models[0].m54_targetables[0].m8, g_BTL_A5->getSaturnPtr(0x060afafc));
+            }
+            pThis->m158_group->m12_reformCounter += (u8)performModulo2(3, randomNumber());
         }
         break;
     case 1:
         stepAnimation(&pThis->m2C_models[0]);
-        BTL_A5_singleEnemy_updatePositionFromFormation(pThis);
-        if (pThis->m14_flags & 0x02000000)
+        BTL_A5_enemySingle_followFormation(pThis);
+        if (pThis->m14_flags & 0x2000000)
         {
             pThis->m28_state = 2;
-            // 06054080: create attack effect based on lead status
-            Unimplemented();
+            s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+            sVec3_FP velocity;
+            velocity.m0_X = pEngine->m1A0_battleAutoScrollDelta.m0_X;
+            velocity.m4_Y = pEngine->m1A0_battleAutoScrollDelta.m4_Y;
+            velocity.m8_Z = pEngine->m1A0_battleAutoScrollDelta.m8_Z - pEngine->m1A0_battleAutoScrollDelta.m8_Z;
+            if (pThis->m1B8_isLead == 1)
+            {
+                BTL_A5_enemySingle_createAttackEffect(pThis, pThis->m2C_models[0].m54_targetables[2].m8, &velocity, 3);
+            }
+            else
+            {
+                BTL_A5_enemySingle_createAttackEffect(pThis, pThis->m2C_models[0].m54_targetables[0].m8, &velocity, 0);
+            }
             playSystemSoundEffect(0x69);
         }
         break;
     case 2:
-    {
         stepAnimation(&pThis->m2C_models[0]);
-        BTL_A5_singleEnemy_updatePositionFromFormation(pThis);
-        s16 c = pThis->m24_counter1++;
-        if (c > 0x4B)
+        BTL_A5_enemySingle_followFormation(pThis);
+        if (pThis->m24_counter++ > 0x4B)
         {
-            pThis->m24_counter1 = 0;
-            pThis->m14_flags &= ~0x02000000;
+            pThis->m24_counter = 0;
+            pThis->m14_flags &= ~0x2000000;
             pThis->m28_state = 0;
         }
         break;
-    }
     case 3:
-    {
-        pThis->m3C_rotation[0] = pThis->m3C_rotation[0] - pThis->m6C_deathRotX;
-        s32 newY = (s32)pThis->m30_position[1] - (s32)pThis->m48_scaledAutoScroll[1];
-        pThis->m30_position[1] = newY;
-        if (newY < 1)
+        pThis->m30_motion.mC_rotation.m0_X -= pThis->m30_motion.m3C_rotationVelocity.m0_X;
+        if ((s32)pThis->m30_motion.mC_rotation.m0_X < -0x3ffffff)
         {
-            pThis->m30_position[1] = 0;
-            pThis->m3C_rotation[0] = 0;
+            pThis->m30_motion.mC_rotation.m0_X = -0x4000000;
+        }
+        pThis->m30_motion.m0_position.m4_Y -= pThis->m30_motion.m18_velocity.m4_Y;
+        if ((s32)pThis->m30_motion.m0_position.m4_Y < 1)
+        {
+            pThis->m30_motion.m0_position.m4_Y = 0;
+            pThis->m30_motion.mC_rotation.m0_X = 0;
             initAnimation(&pThis->m2C_models[0], pThis->m0_fileBundle->getAnimation(0x74));
             stepAnimation(&pThis->m2C_models[0]);
             pThis->m28_state = 4;
         }
         break;
-    }
     case 4:
-    {
-        s16 c = pThis->m26_counter2++;
-        if (c > 0x3C)
+        if (pThis->m20_counter++ > 0x3C)
         {
-            pThis->m26_counter2 = 0;
+            pThis->m20_counter = 0;
             pThis->m28_state = 5;
             pThis->m14_flags &= ~0x40000000;
             initAnimation(&pThis->m2C_models[0], pThis->m0_fileBundle->getAnimation(0x70));
         }
-        BTL_A5_singleEnemy_createGroundEffect(dramAllocatorEnd[6].mC_fileBundle,
-            &pThis->m30_position, &pThis->m3C_rotation, 0);
+        BTL_A5_enemySingle_createGroundEffect(dramAllocatorEnd[6].mC_fileBundle, &pThis->m30_motion.m0_position, &pThis->m30_motion.m18_velocity, 0);
         stepAnimation(&pThis->m2C_models[0]);
         break;
-    }
     case 5:
         stepAnimation(&pThis->m2C_models[0]);
         stepAnimation(&pThis->m2C_models[0]);
         stepAnimation(&pThis->m2C_models[0]);
-        if (BTL_A5_singleEnemy_applyAutoScrollAndCheckDistance(pThis))
+        if (BTL_A5_enemySingle_returnToFormation(pThis))
         {
             pThis->m28_state = 6;
-            char* formationByte = (char*)((u8*)pThis->m158_formation + 0x12);
-            s32 rnd = randomNumber();
-            *formationByte += (rnd & 1);
+            pThis->m158_group->m12_reformCounter += (u8)(randomNumber() & 1);
         }
         break;
     case 6:
-    {
         stepAnimation(&pThis->m2C_models[0]);
         stepAnimation(&pThis->m2C_models[0]);
-        BTL_A5_singleEnemy_updatePositionFromFormation(pThis);
-        s16 c = pThis->m26_counter2++;
-        if (c > 0xF)
+        BTL_A5_enemySingle_followFormation(pThis);
+        if (pThis->m20_counter++ > 0xF)
         {
-            pThis->m26_counter2 = 0;
+            pThis->m20_counter = 0;
             pThis->m28_state = 0;
-            s32 bitMask = shiftLeft32(1, pThis->m1C_entityIndex);
-            ((u8*)pThis->m158_formation)[0xF0] &= ~(u8)bitMask;
-            pThis->m14_flags &= ~0x06000000;
+            pThis->m158_group->m13_attackingMask &= ~(u8)shiftLeft32(1, pThis->m1C_entityIndex);
+            pThis->m14_flags &= 0xf9ffffff;
         }
         break;
-    }
     case 7:
         pThis->m28_state = 8;
         break;
     case 8:
-    {
-        s32 bitMask = shiftLeft32(1, pThis->m1C_entityIndex);
-        ((u8*)pThis->m158_formation)[0xF0] &= ~(u8)bitMask;
-        pThis->m14_flags &= ~0x06000000;
-        createBoneDebris(pThis, dramAllocatorEnd[0xC].mC_fileBundle, &pThis->m2C_models[0],
-            &pThis->m30_position, &pThis->m3C_rotation, nullptr, nullptr,
-            -44, 0x1FFFFF, 0, 0, 0, 0x10000, 0);
+        pThis->m158_group->m13_attackingMask &= ~(u8)shiftLeft32(1, pThis->m1C_entityIndex);
+        pThis->m14_flags &= 0xf9ffffff;
+        createBoneDebrisExplosion((s_workAreaCopy*)dramAllocatorEnd[0xC].mC_fileBundle, &pThis->m2C_models[0],
+            &pThis->m30_motion.m0_position, &pThis->m30_motion.mC_rotation, nullptr, nullptr,
+            -0x2C, dramAllocatorEnd[6].mC_fileBundle, 0x060b056c, 0x1fffff, 0, 0x10000, 0);
+        pThis->m_DrawMethod = nullptr;
         pThis->getTask()->markFinished();
-        ((u8*)pThis->m158_formation)[0xF] += 1;
-        *(s32*)((u8*)pThis->m158_formation + pThis->m1C_entityIndex * 4 + 0x14) = 1;
+        pThis->m158_group->mF_deadCount++;
+        pThis->m158_group->m14_isDead[pThis->m1C_entityIndex] = 1;
+        break;
+    default:
         break;
     }
-    }
 
-    if (gBattleManager->m10_battleOverlay->m10_inBattleDebug->mFlags[0x1A] != 0 ||
-        gBattleManager->m10_battleOverlay->m10_inBattleDebug->mFlags[0x1C] != 0)
+    if (gBattleManager->m10_battleOverlay->m10_inBattleDebug->mFlags[0x1A] || gBattleManager->m10_battleOverlay->m10_inBattleDebug->mFlags[0x1C])
     {
-        BTL_A5_enemy_debugDisplay(pThis, nullptr, pThis->m1C_entityIndex + 0x11);
+        battleGenericEnemy_drawDebug(pThis, g_BTL_A5->getSaturnPtr(0x060b0004), pThis->m1C_entityIndex + 0x11);
     }
+}
+
+// 0605c4cc
+static void BTL_A5_enemySingle_Draw(sBTL_A5_SingleEnemy* pThis)
+{
+    battleGenericEnemy_draw(pThis);
+    pThis->m1AC_shadowPosition.m0_X = pThis->m30_motion.m0_position.m0_X;
+    pThis->m1AC_shadowPosition.m4_Y = 0;
+    pThis->m1AC_shadowPosition.m8_Z = pThis->m30_motion.m0_position.m8_Z + 0x1000;
+    pushCurrentMatrix();
+    translateCurrentMatrix(&pThis->m1AC_shadowPosition);
+    pThis->m15C_shadowModel.m18_drawFunction(&pThis->m15C_shadowModel);
+    popMatrix();
+}
+
+// 060a3c88
+static void BTL_A5_enemySingle_Delete(sBTL_A5_SingleEnemy* pThis)
+{
+    battleGenericEnemy_delete(pThis);
 }
 
 // 0605bbd0
-static p_workArea BTL_A5_createEnemySingle(sBTL_A5_FormationTask* pParent, s32 entityIndex, s32 isLead)
+p_workArea BTL_A5_createEnemySingle(p_workArea pParent, sBTL_A5_SingleGroup* pGroup, s32 entityIndex, s32 isLead)
 {
     static const sBTL_A5_SingleEnemy::TypedTaskDefinition def = {
         nullptr,
-        &BTL_A5_singleEnemy_Update,
-        &BTL_A5_singleEnemy_Draw,
-        nullptr,
+        &BTL_A5_enemySingle_Update,
+        &BTL_A5_enemySingle_Draw,
+        &BTL_A5_enemySingle_Delete,
     };
 
-    sBTL_A5_SingleEnemy* pEntity = createSubTaskWithCopy<sBTL_A5_SingleEnemy>((s_workAreaCopy*)pParent, &def);
-    if (!pEntity)
+    sBTL_A5_SingleEnemy* pThis = createSubTaskWithCopy<sBTL_A5_SingleEnemy>((s_workAreaCopy*)pParent, &def);
+    if (pThis == nullptr)
         return nullptr;
 
-    s_fileBundle* pBundle = dramAllocatorEnd[0xC].mC_fileBundle->m0_fileBundle;
-    pEntity->m0_fileBundle = pBundle;
-    pEntity->m158_formation = pParent;
-    pEntity->m1C_entityIndex = entityIndex;
-    pEntity->m1BC_isLead2 = isLead;
-
-    if (isLead == 1)
+    pThis->m8_parent = pParent;
+    pThis->m0_fileBundle = dramAllocatorEnd[0xC].mC_fileBundle->m0_fileBundle;
+    pThis->m1C_entityIndex = entityIndex;
+    pThis->m158_group = pGroup;
+    pThis->m1B8_isLead = isLead;
+    if (isLead != 1)
     {
-        pEntity->m17C_hitFlashCount = 0x21;
-        pEntity->m17E_hitFlashColor = 0xE;
+        pThis->m1BC = 0x18;
     }
     else
     {
-        pEntity->m17C_hitFlashCount = 0x18;
+        pThis->m1BC = 0x21;
     }
 
-    s16 enemyTypeId = readSaturnS16(pParent->mE0_entityGroup.m8_dataTable + 0xC) + isLead;
-    pEntity->mAC_lifeMeter = createEnemyLifeMeterTask(
-        &pEntity->m30_position, 0, &pEntity->mB2_health, enemyTypeId);
+    s32 modelVariant = (isLead == 1) ? 1 : 0;
+    pThis->mAC_lifeMeter = createEnemyLifeMeterTask(&pThis->m30_motion.m0_position, 0, &pThis->mB2_health, pThis->m158_group->mC_formationNameIndex + modelVariant);
 
-    // create model
-    sSaturnPtr modelData = g_BTL_A5->getSaturnPtr(0x060b0028 + isLead * 8);
-    pEntity->m29_modelCount = 1;
-    pEntity->m2C_models.resize(1);
+    if (createBattleEnemyModels(pThis, pThis->m0_fileBundle, pThis->m29_modelCount, pThis->m2C_models, g_BTL_A5->getSaturnPtr(0x060b0028 + modelVariant * 8), 1) == 0)
+        return nullptr;
 
-    u16 modelOffset = readSaturnU16(modelData);
-    u16 poseOffset = readSaturnU16(modelData + 2);
-    sSaturnPtr hotspotEA = readSaturnEA(modelData + 4);
-
-    sModelHierarchy* pHierarchy = pBundle->getModelHierarchy(modelOffset);
-    int numBones = pHierarchy->countNumberOfBones();
-
-    sHotpointBundle* pHotSpotsData = nullptr;
-    if (!hotspotEA.isNull())
+    initAnimation(&pThis->m2C_models[0], pThis->m0_fileBundle->getAnimation(0x70));
+    u32 frameRandom = randomNumber();
+    s32 numFrames = 0;
+    if (pThis->m2C_models[0].m30_pCurrentAnimation != nullptr)
     {
-        pEntity->m2C_models[0].m_hotpointBundles.reserve(numBones);
-        for (int b = 0; b < numBones; b++)
-            pEntity->m2C_models[0].m_hotpointBundles.emplace_back(hotspotEA + b * 8);
-        pHotSpotsData = pEntity->m2C_models[0].m_hotpointBundles.data();
+        numFrames = (s32)pThis->m2C_models[0].m30_pCurrentAnimation->m4_numFrames;
     }
+    setAnimationFrame(&pThis->m2C_models[0], performModulo2(numFrames - 1, frameRandom));
+    stepAnimation(&pThis->m2C_models[0]);
 
-    init3DModelRawData(pEntity, &pEntity->m2C_models[0], 0, pBundle, modelOffset, nullptr,
-                       pBundle->getStaticPose(poseOffset, numBones), nullptr, pHotSpotsData);
-    stepAnimation(&pEntity->m2C_models[0]);
+    initBattleEnemyTargetables(pThis);
+    pThis->m144_quadrantLightColors[0] = 0x14;
+    pThis->m144_quadrantLightColors[1] = 10;
+    pThis->m144_quadrantLightColors[2] = 1;
+    pThis->m144_quadrantLightColors[3] = 10;
 
-    // collision model
-    init3DModelRawData(pEntity, &pEntity->m15C_collisionModel, 0, pBundle, 0xC, nullptr,
-                       pBundle->getStaticPose(readSaturnU16(modelData + 2), numBones), nullptr, nullptr);
-    stepAnimation(&pEntity->m15C_collisionModel);
+    if (init3DModelRawData(pThis, &pThis->m15C_shadowModel, 0, pThis->m0_fileBundle, 0xC, nullptr,
+        pThis->m0_fileBundle->getStaticPose(0x6C, pThis->m0_fileBundle->getModelHierarchy(0xC)->countNumberOfBones()), nullptr, nullptr) == 0)
+    {
+        pThis->getTask()->markFinished();
+    }
+    stepAnimation(&pThis->m15C_shadowModel);
 
-    // animation
-    initAnimation(&pEntity->m2C_models[0],pBundle->getAnimation(modelOffset));
+    pThis->m30_motion.mC_rotation.m0_X = 0;
+    pThis->m30_motion.mC_rotation.m4_Y = 0x8000000;
+    pThis->m30_motion.mC_rotation.m8_Z = 0;
+    pThis->m30_motion.m6C_rotationOffset = pThis->m30_motion.mC_rotation;
+    pThis->m30_motion.m54_targetRotation = pThis->m30_motion.mC_rotation;
+    pThis->m30_motion.m60_positionOffset = readSaturnVec3(pThis->m158_group->m8_dataTable + pThis->m1C_entityIndex * 0xC);
+    pThis->m30_motion.m30_targetPosition = pThis->m30_motion.m60_positionOffset;
+    pThis->mA8_interpRate = 0x51E;
+    pThis->m1AC_shadowPosition = pThis->m30_motion.m0_position;
+    return pThis;
+}
 
-    // targeting
-    initBattleTargetables(pEntity, &pEntity->m2C_models[0], &pEntity->mB6_numTargetables,
-                          pEntity->mC0_targetables, pEntity->mC4_targetablePositions);
-
-    // rotation + position
-    pEntity->m3C_rotation.m0_X = 0;
-    pEntity->m3C_rotation.m4_Y = 0x8000000;
-    pEntity->m3C_rotation.m8_Z = 0;
-    pEntity->m84_displayRotation = pEntity->m3C_rotation;
-    pEntity->m9C_targetRotation = pEntity->m3C_rotation;
-
-    sSaturnPtr posTable = readSaturnEA(pParent->mE0_entityGroup.m8_dataTable + 8);
-    pEntity->m90_initialPosition = readSaturnVec3(posTable + entityIndex * 0xC);
-    pEntity->m60_targetPosition = pEntity->m90_initialPosition;
-
+// 0605af6c
+static void BTL_A5_formationSingle_setupData(sBTL_A5_SingleFormation* pThis)
+{
     s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
-    pEntity->m30_position.m0_X = pEntity->m90_initialPosition.m0_X + pEngine->mC_battleCenter.m0_X;
-    pEntity->m30_position.m4_Y = pEntity->m90_initialPosition.m4_Y + pEngine->mC_battleCenter.m4_Y;
-    pEntity->m30_position.m8_Z = pEntity->m90_initialPosition.m8_Z + pEngine->mC_battleCenter.m8_Z;
-
-    pEntity->mA8_soundEffectId = 0x51E;
-    return pEntity;
+    s8 formationIndex = pThis->mE0_group.m11_formationIndex++;
+    if (formationIndex == 0)
+    {
+        pThis->mE0_group.m8_dataTable = g_BTL_A5->getSaturnPtr(0x060af954);
+        pEngine->m45C_perQuadrantDragonSpeed[2] = 0x2a000;
+        pEngine->m45C_perQuadrantDragonSpeed[0] = 0x31000;
+        pEngine->m45C_perQuadrantDragonSpeed[3] = 0x2e000;
+        pEngine->m45C_perQuadrantDragonSpeed[1] = 0x2e000;
+        pEngine->m364_perQuadrantDragonAltitude[0] = 0x2c000;
+        pEngine->m364_perQuadrantDragonAltitude[1] = 0x2d000;
+        pEngine->m364_perQuadrantDragonAltitude[2] = 0x3f000;
+        pEngine->m364_perQuadrantDragonAltitude[3] = 0x26000;
+    }
+    else if (formationIndex == 1)
+    {
+        pThis->mE0_group.m8_dataTable = g_BTL_A5->getSaturnPtr(0x060af99c);
+        pEngine->m45C_perQuadrantDragonSpeed[2] = 0x20000;
+        pEngine->m45C_perQuadrantDragonSpeed[0] = 0x31000;
+        pEngine->m45C_perQuadrantDragonSpeed[3] = 0x2e000;
+        pEngine->m45C_perQuadrantDragonSpeed[1] = 0x2e000;
+        pEngine->m364_perQuadrantDragonAltitude[0] = 0x2c000;
+        pEngine->m364_perQuadrantDragonAltitude[1] = 0x2d000;
+        pEngine->m364_perQuadrantDragonAltitude[2] = 0x3f000;
+        pEngine->m364_perQuadrantDragonAltitude[3] = 0x2d000;
+    }
+    else
+    {
+        pThis->mE0_group.m8_dataTable = g_BTL_A5->getSaturnPtr(0x060af90c);
+        pEngine->m45C_perQuadrantDragonSpeed[2] = 0x2a000;
+        pEngine->m45C_perQuadrantDragonSpeed[0] = 0x31000;
+        pEngine->m45C_perQuadrantDragonSpeed[3] = 0x30000;
+        pEngine->m45C_perQuadrantDragonSpeed[1] = 0x30000;
+        pEngine->m364_perQuadrantDragonAltitude[0] = 0x2c000;
+        pEngine->m364_perQuadrantDragonAltitude[1] = 0x27000;
+        pEngine->m364_perQuadrantDragonAltitude[2] = 0x3f000;
+        pEngine->m364_perQuadrantDragonAltitude[3] = 0x27000;
+        pThis->mE0_group.m11_formationIndex = 0;
+    }
 }
 
 // 0605ae48
-static void BTL_A5_formationSingle_Init(sBTL_A5_FormationTask* pThis)
+static void BTL_A5_formationSingle_Init(sBTL_A5_SingleFormation* pThis)
 {
     allocateNPC(pThis, 0xC);
-    pThis->mE0_entityGroup.mC_formationNameIndex = 0x11;
+    pThis->mE0_group.mC_formationNameIndex = 0x11;
     gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m2 = 0x78;
     battleEngine_UpdateSub1Sub0(0);
-    displayFormationName(6, 1, 9);
-
-    pThis->mE0_entityGroup.mE_numEntities = 6;
-    pThis->mE0_entityGroup.mF_deadCount = 0;
-    pThis->mE0_entityGroup.m0_entityArray = (p_workArea*)allocateHeapForTask(pThis, pThis->mE0_entityGroup.mE_numEntities * sizeof(p_workArea));
-
-    for (int i = 0; i < pThis->mE0_entityGroup.mE_numEntities; i++)
+    sSaturnPtr nameTableEntry = gCommonFile->getSaturnPtr(0x0020179c) + pThis->mE0_group.mC_formationNameIndex * 8;
+    displayFormationName(6, readSaturnS8(nameTableEntry + 3), readSaturnS8(nameTableEntry + 2));
+    pThis->mE0_group.m12_reformCounter = 0;
+    pThis->mE0_group.m11_formationIndex = randomNumber() & 3;
+    BTL_A5_formationSingle_setupData(pThis);
+    pThis->mE0_group.m13_attackingMask = 0;
+    pThis->mE0_group.m4_positionBlock = &pThis->m2C_posBlock;
+    pThis->mE0_group.mE_numEntities = 6;
+    pThis->mE0_group.mF_deadCount = 0;
+    pThis->mE0_group.m0_entityArray = (p_workArea*)allocateHeapForTask(pThis, pThis->mE0_group.mE_numEntities * sizeof(p_workArea));
+    for (int i = 0; i < pThis->mE0_group.mE_numEntities; i++)
     {
-        s32 isLead = (i == 0 || i == 1) ? 1 : 0;
-        pThis->mE0_entityGroup.m0_entityArray[i] = BTL_A5_createEnemySingle(pThis, i, isLead);
-        if (pThis->mE0_entityGroup.m0_entityArray[i] == nullptr)
-            pThis->mE0_entityGroup.mF_deadCount++;
+        s32 isLead = 0;
+        if ((i == 0) || (i == 1))
+        {
+            isLead = 1;
+        }
+        pThis->mE0_group.m0_entityArray[i] = BTL_A5_createEnemySingle(pThis, &pThis->mE0_group, i, isLead);
+        if (pThis->mE0_group.m0_entityArray[i] == nullptr)
+        {
+            pThis->mE0_group.mF_deadCount++;
+        }
+        pThis->mE0_group.m14_isDead[i] = 0;
     }
 }
 
+// 0605b558
+static void BTL_A5_formationSingle_spreadEnemies(sBTL_A5_SingleFormation* pThis)
+{
+    sBTL_A5_SingleGroup& group = pThis->mE0_group;
+    if (group.m12_reformCounter > 0x3F)
+    {
+        group.m12_reformCounter &= 0x3F;
+        BTL_A5_formationSingle_setupData(pThis);
+    }
+    for (s8 i = 0; i < group.mE_numEntities; i++)
+    {
+        p_workArea pEntityI = group.m0_entityArray[i];
+        if ((group.m14_isDead[i] != 0) || (pEntityI == nullptr) || pEntityI->getTask()->isFinished())
+            continue;
+        for (s8 j = 0; j < group.mE_numEntities; j++)
+        {
+            p_workArea pEntityJ = group.m0_entityArray[j];
+            if ((group.m14_isDead[j] != 0) || (pEntityJ == nullptr) || pEntityJ->getTask()->isFinished())
+                continue;
+
+            // The positions live in the overlay's formation table, which the original edits in place
+            u8* pPositionJ = getSaturnPtr(group.m8_dataTable + j * 0xC);
+            if (i == j)
+            {
+                if ((j == 0) || (j == 1))
+                {
+                    WRITE_BE_U32(pPositionJ, READ_BE_S32(pPositionJ) + (s32)(randomNumber() & 0x1fff) - 0x1000);
+                    WRITE_BE_U32(pPositionJ + 8, READ_BE_S32(pPositionJ + 8) + (s32)(randomNumber() & 0x1fff) - 0x1000);
+                }
+            }
+            else
+            {
+                sVec3_FP positionI = readSaturnVec3(group.m8_dataTable + i * 0xC);
+                sVec3_FP positionJ = readSaturnVec3(group.m8_dataTable + j * 0xC);
+                s32 distance = vecDistance(positionI, positionJ).asS32();
+                if (distance < 0xa000)
+                {
+                    if ((s32)positionI.m0_X - (s32)positionJ.m0_X < 0)
+                        WRITE_BE_U32(pPositionJ, READ_BE_S32(pPositionJ) + 0x1000);
+                    else
+                        WRITE_BE_U32(pPositionJ, READ_BE_S32(pPositionJ) - 0x1000);
+                    if ((s32)positionI.m8_Z - (s32)positionJ.m8_Z < 0)
+                        WRITE_BE_U32(pPositionJ + 8, READ_BE_S32(pPositionJ + 8) + 0x1000);
+                    else
+                        WRITE_BE_U32(pPositionJ + 8, READ_BE_S32(pPositionJ + 8) - 0x1000);
+                }
+                else if (distance < 0x32000)
+                {
+                    WRITE_BE_U32(pPositionJ, READ_BE_S32(pPositionJ) + (s32)(randomNumber() & 0x1fff) - 0x1000);
+                    WRITE_BE_U32(pPositionJ + 8, READ_BE_S32(pPositionJ + 8) + (s32)(randomNumber() & 0x1fff) - 0x1000);
+                }
+                else
+                {
+                    if ((s32)positionI.m0_X - (s32)positionJ.m0_X < 0)
+                        WRITE_BE_U32(pPositionJ, READ_BE_S32(pPositionJ) - 0x2000);
+                    else
+                        WRITE_BE_U32(pPositionJ, READ_BE_S32(pPositionJ) + 0x2000);
+                    if ((s32)positionI.m8_Z - (s32)positionJ.m8_Z < 0)
+                        WRITE_BE_U32(pPositionJ + 8, READ_BE_S32(pPositionJ + 8) - 0x4000);
+                    else
+                        WRITE_BE_U32(pPositionJ + 8, READ_BE_S32(pPositionJ + 8) + 0x4000);
+                }
+            }
+            if (READ_BE_S32(pPositionJ) > 0x18fff)
+                WRITE_BE_U32(pPositionJ, 0x19000);
+            if (READ_BE_S32(pPositionJ) < -0x18fff)
+                WRITE_BE_U32(pPositionJ, (u32)-0x19000);
+            if (READ_BE_S32(pPositionJ + 8) > 0x13fff)
+                WRITE_BE_U32(pPositionJ + 8, 0x14000);
+            if (READ_BE_S32(pPositionJ + 8) < -0x13fff)
+                WRITE_BE_U32(pPositionJ + 8, (u32)-0x14000);
+        }
+    }
+}
+
+// 0605b83c
+static void BTL_A5_formationSingle_chooseAttack(sBTL_A5_SingleFormation* pThis)
+{
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    sBTL_A5_SingleGroup& group = pThis->mE0_group;
+    bool anyReady = false;
+    bool leadsAttack = false;
+    s8 moveDirection = 2;
+
+    u8 quadrant = pEngine->m22C_dragonCurrentQuadrant;
+    if (quadrant != 0)
+    {
+        if (quadrant == 1)
+        {
+            moveDirection = 1;
+        }
+        else if (quadrant == 2)
+        {
+            if (group.m13_attackingMask != 0)
+                return;
+            if (pThis->m10C_moveCounter++ != 0)
+            {
+                battleEngine_initiateEnemyMoveDragon(3, 0x3c);
+                pThis->m10C_moveCounter = 0;
+            }
+            pThis->m28_state = 4;
+            return;
+        }
+        else if (quadrant != 3)
+        {
+            return;
+        }
+        if (group.m13_attackingMask != 0)
+            return;
+        battleEngine_initiateEnemyMoveDragon(moveDirection, 0x3c);
+        pThis->m28_state = 4;
+        return;
+    }
+
+    if ((gBattleManager->m10_battleOverlay->m18_dragon->m1C0_statusModifiers & (1 << eDragonStatus_stop)) == 0)
+    {
+        if ((group.m14_isDead[0] == 0) || (group.m14_isDead[1] == 0))
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (group.m14_isDead[i] != 0)
+                    continue;
+                p_workArea pEntity = group.m0_entityArray[i];
+                if ((pEntity == nullptr) || pEntity->getTask()->isFinished())
+                {
+                    group.m0_entityArray[i] = nullptr;
+                }
+                else if ((shiftLeft32(1, i) & group.m13_attackingMask) == 0)
+                {
+                    anyReady = true;
+                    leadsAttack = true;
+                }
+            }
+        }
+        else
+        {
+            for (int i = 2; i < group.mE_numEntities; i++)
+            {
+                if (group.m14_isDead[i] != 0)
+                    continue;
+                p_workArea pEntity = group.m0_entityArray[i];
+                if ((pEntity == nullptr) || pEntity->getTask()->isFinished())
+                {
+                    group.m0_entityArray[i] = nullptr;
+                }
+                else if ((shiftLeft32(1, i) & group.m13_attackingMask) == 0)
+                {
+                    anyReady = true;
+                }
+            }
+        }
+    }
+    else if ((group.m14_isDead[2] == 0) || (group.m14_isDead[3] == 0) || (group.m14_isDead[4] == 0) || (group.m14_isDead[5] == 0))
+    {
+        for (int i = 2; i < group.mE_numEntities; i++)
+        {
+            if (group.m14_isDead[i] != 0)
+                continue;
+            p_workArea pEntity = group.m0_entityArray[i];
+            if ((pEntity == nullptr) || pEntity->getTask()->isFinished())
+            {
+                group.m0_entityArray[i] = nullptr;
+            }
+            else if ((shiftLeft32(1, i) & group.m13_attackingMask) == 0)
+            {
+                anyReady = true;
+            }
+        }
+    }
+    else
+    {
+        s8 moveCounter = pThis->m10C_moveCounter++;
+        if (moveCounter == 0)
+        {
+            moveDirection = 1;
+        }
+        if ((moveCounter == 0) || (moveCounter == 1))
+        {
+            battleEngine_initiateEnemyMoveDragon(moveDirection, 0x3c);
+            pThis->m28_state = 4;
+        }
+        else if (moveCounter == 2)
+        {
+            pThis->m28_state = 4;
+        }
+        else
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (group.m14_isDead[i] != 0)
+                    continue;
+                p_workArea pEntity = group.m0_entityArray[i];
+                if ((pEntity == nullptr) || pEntity->getTask()->isFinished())
+                {
+                    group.m0_entityArray[i] = nullptr;
+                }
+                else if ((shiftLeft32(1, i) & group.m13_attackingMask) == 0)
+                {
+                    anyReady = true;
+                    leadsAttack = true;
+                }
+            }
+            pThis->m10C_moveCounter = 0;
+        }
+    }
+
+    // The original also lands here after setting state 4 above, so state 4 is overwritten when nobody attacks
+    if (!anyReady)
+    {
+        pThis->m28_state = 3;
+        pEngine->m3CC->m8 = 0;
+        pEngine->m3CC->m0 = 0;
+        return;
+    }
+
+    if (leadsAttack)
+    {
+        pThis->m10D_leadsAttack = 1;
+        for (int i = 0; i < 2; i++)
+        {
+            if (group.m14_isDead[i] == 0)
+            {
+                battleGenericEnemyGroup_startEntityAttack2(&group, i);
+            }
+        }
+    }
+    else
+    {
+        pThis->m10D_leadsAttack = 0;
+        for (int i = 2; i < group.mE_numEntities; i++)
+        {
+            if (group.m14_isDead[i] == 0)
+            {
+                battleGenericEnemyGroup_startEntityAttack2(&group, i);
+            }
+        }
+    }
+    battleEngine_PlayAttackCamera(1);
+    battleEngine_FlagQuadrantBitForAttack(1);
+    pThis->m28_state = 5;
+}
+
 // 0605b1a8
-static void BTL_A5_formationSingle_Update(sBTL_A5_FormationTask* pThis)
+static void BTL_A5_formationSingle_Update(sBTL_A5_SingleFormation* pThis)
 {
     s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
     pEngine->m3B2_numBattleFormationRunning++;
-
-    for (int i = 0; i < pThis->mE0_entityGroup.mE_numEntities; i++)
+    formationCleanupEntityArray(&pThis->mE0_group);
+    if (formationAreAllEntitiesDead(&pThis->mE0_group) == 1)
     {
-        p_workArea entity = pThis->mE0_entityGroup.m0_entityArray[i];
-        if (entity == nullptr) continue;
-        if (entity->getTask()->m14_flags & TASK_FLAGS_FINISHED)
-            pThis->mE0_entityGroup.m0_entityArray[i] = nullptr;
-    }
-
-    if (pThis->mE0_entityGroup.mF_deadCount >= pThis->mE0_entityGroup.mE_numEntities)
-    {
-        pThis->m28_state = 0xB;
+        pThis->m28_state = 9;
         pEngine->m3CC->m8 = 0;
         pEngine->m3CC->m0 = 0;
         pEngine->m3CC->m2 = 0;
         pEngine->m3CC->m4 = 0;
     }
+    BTL_A5_formationSingle_spreadEnemies(pThis);
+    formationUpdatePosition(&pThis->m2C_posBlock, &pEngine->mC_battleCenter);
 
     switch (pThis->m28_state)
     {
@@ -511,26 +719,33 @@ static void BTL_A5_formationSingle_Update(sBTL_A5_FormationTask* pThis)
         if (battleEngine_isBattleIntroFinished())
         {
             battleEngine_SetBattleMode(eBattleModes::m7);
+            battleEngine_setupAttackCamera(&pThis->m2C_posBlock.m0_position, 0x50000, 0);
             pThis->m28_state = 1;
         }
         break;
     case 1:
         if (pEngine->m188_flags.m2000)
+        {
+            BTL_A5_createVoiceText(pThis, 9, 0xF, "B_A5_03.PCM");
+            battleEngine_restoreCameraDefault();
             pThis->m28_state = 2;
+        }
         break;
     case 2:
-    {
-        s16 c = pThis->m24_counter1++;
-        if (c > 0x54)
+        if (pThis->m24_counter1++ > 0x4B)
         {
             pThis->m24_counter1 = 0;
             pEngine->m188_flags.m100_attackAnimationFinished = 1;
             pThis->m28_state = 4;
         }
         break;
-    }
     case 3:
-        if (battleEngine_isPlayerTurnActive()) return;
+        if (battleEngine_isPlayerTurnActive() == 1)
+            return;
+        if ((pEngine->m3CC->m8 == 1) && (pThis->mE0_group.m13_attackingMask == 0))
+        {
+            BTL_A5_formationSingle_chooseAttack(pThis);
+        }
         break;
     case 4:
         if (!pEngine->m188_flags.m400000)
@@ -540,44 +755,96 @@ static void BTL_A5_formationSingle_Update(sBTL_A5_FormationTask* pThis)
             pEngine->m3CC->m0 = 0;
         }
         break;
-    case 0xB:
-    {
-        s16 c = pThis->m26_counter2++;
-        if (c > 0x4B)
+    case 5:
+        if (pEngine->m188_flags.m2000)
+        {
+            battleEngine_displayAttackName((pThis->m10D_leadsAttack == 0) ? 7 : 8, 0x23, 0);
+            pThis->m28_state = 6;
+        }
+        break;
+    case 6:
+        if (pThis->m24_counter1++ > 0x2D)
+        {
+            pThis->m24_counter1 = 0;
+            battleGenericEnemyGroup_launchAttack(&pThis->mE0_group);
+            pThis->m28_state = 7;
+        }
+        break;
+    case 7:
+        if (pThis->m24_counter1++ > 0x3C)
+        {
+            pThis->m24_counter1 = 0;
+            pEngine->m188_flags.m100_attackAnimationFinished = 1;
+            pThis->m28_state = 8;
+        }
+        break;
+    case 8:
+        if (battleEngine_isPlayerTurnActive() == 0)
+        {
+            pThis->m28_state = 3;
+            pEngine->m3CC->m8 = 0;
+            pEngine->m3CC->m0 = 0;
+            battleEngine_restoreCameraDefault();
+        }
+        break;
+    case 9:
+        if (pThis->m26_counter2++ > 0x5A)
         {
             pThis->m26_counter2 = 0;
             decreaseNPCRefCount(0xC);
             pThis->getTask()->markFinished();
         }
         break;
-    }
     default:
-        pThis->m28_state = 0xB;
+        pThis->m28_state = 9;
         break;
+    }
+
+    if (gBattleManager->m10_battleOverlay->m10_inBattleDebug->mFlags[0x1A] || gBattleManager->m10_battleOverlay->m10_inBattleDebug->mFlags[0x1C])
+    {
+        formationDrawDebug(pThis, g_BTL_A5->getSaturnPtr(0x060af8e4));
+        vdp2DebugPrintSetPosition(10, 5);
+        vdp2PrintfSmallFont("%2d", pThis->mE0_group.m13_attackingMask);
+        vdp2DebugPrintSetPosition(0xC, 5);
+        vdp2PrintfSmallFont("%1d", (gBattleManager->m10_battleOverlay->m18_dragon->m1C0_statusModifiers & 1) != 0);
+        if (readKeyboardTable1(0x95))
+        {
+            BTL_A5_formationSingle_setupData(pThis);
+        }
+        vdp2DebugPrintSetPosition(0, 0xF);
+        vdp2PrintfSmallFont("refo: %3d", pThis->mE0_group.m12_reformCounter);
+        vdp2DebugPrintSetPosition(0, 0x10);
+        vdp2PrintfSmallFont("form: %3d", pThis->mE0_group.m11_formationIndex);
     }
 }
 
 // 0605b112
 void BTL_A5_createFormation_single(s_workAreaCopy* pParent, u32 arg0)
 {
-    static const sBTL_A5_FormationTask::TypedTaskDefinition def = {
+    static const sBTL_A5_SingleFormation::TypedTaskDefinition def = {
         nullptr,
         &BTL_A5_formationSingle_Update,
         nullptr,
         nullptr,
     };
 
-    sBTL_A5_FormationTask* pTask = createSubTaskWithCopy<sBTL_A5_FormationTask>(pParent, &def);
-    if (!pTask) return;
+    sBTL_A5_SingleFormation* pTask = createSubTaskWithCopy<sBTL_A5_SingleFormation>(pParent, &def);
+    if (pTask == nullptr)
+        return;
 
     BTL_A5_formationSingle_Init(pTask);
-
     battleEngine_FlagQuadrantBitForSafety(1);
     battleEngine_FlagQuadrantBitForDanger(0xE);
     pTask->m2C_posBlock.m78_interpRate = 0xA3D;
-
+    pTask->m2C_posBlock.m0_position.m4_Y = 0;
+    pTask->m2C_posBlock.m60_currentInterp.m4_Y = 0;
+    pTask->m2C_posBlock.m30_target.m4_Y = 0;
     if (gBattleManager->m6_subBattleId == 4)
+    {
         pTask->m28_state = 0;
+    }
     else
+    {
         pTask->m28_state = 3;
+    }
 }

@@ -30,6 +30,7 @@ struct sBattleGenericEnemy : public s_workAreaTemplateWithCopy<sBattleGenericEne
     u8 m29_modelCount;
     std::vector<s_3dModel> m2C_models;
     sBattleGenericEnemyMotion m30_motion;
+    fixedPoint mA8_interpRate; // with m30_motion, laid out as an sFormationPositionBlock
     sEnemyLifeMeterTask* mAC_lifeMeter;
     s16 mB2_health;
     s16 mB4_minHealth;
@@ -51,8 +52,10 @@ s32 battleGenericEnemyGroup_isAnyAttacking(sEntityGroup* pGroup);
 s32 battleGenericEnemyGroup_startAttack(sEntityGroup* pGroup, s8 count);
 s32 battleGenericEnemyGroup_startAttack2(sEntityGroup* pGroup, s8 count);
 s32 battleGenericEnemyGroup_launchAttack(sEntityGroup* pGroup);
+s32 battleGenericEnemyGroup_startEntityAttack2(sEntityGroup* pGroup, s8 entityIndex);
 s32 battleGenericEnemy_updateDamage(sBattleGenericEnemy* pThis);
 void battleGenericEnemy_cleanup(sBattleGenericEnemy* pThis, void (*callback)(sBattleGenericEnemy*));
 void battleGenericEnemy_startHitReaction(sBattleGenericEnemy* pThis, void (*callback)(sBattleGenericEnemy*));
 void battleGenericEnemy_draw(sBattleGenericEnemy* pThis);
 void battleGenericEnemy_delete(sBattleGenericEnemy* pThis);
+void battleGenericEnemy_drawDebug(sBattleGenericEnemy* pThis, sSaturnPtr stateNames, s32 row);

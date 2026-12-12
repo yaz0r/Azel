@@ -244,6 +244,21 @@ s32 battleGenericEnemyGroup_launchAttack(sEntityGroup* pGroup)
     return result;
 }
 
+// 060a2a62 (BTL_A5)
+s32 battleGenericEnemyGroup_startEntityAttack2(sEntityGroup* pGroup, s8 entityIndex)
+{
+    p_workArea pEntity = pGroup->m0_entityArray[entityIndex];
+    if (pEntity == nullptr || pEntity->getTask()->isFinished())
+    {
+        pGroup->m0_entityArray[entityIndex] = nullptr;
+        return 0;
+    }
+    sBattleGenericEnemy* pEnemy = static_cast<sBattleGenericEnemy*>(pEntity);
+    pEnemy->m14_flags |= 0x8000000;
+    pEnemy->m14_flags |= 0x4000000;
+    return 1;
+}
+
 // 060a3a4c (BTL_A5)
 static void battleGenericEnemy_onHit0(sBattleGenericEnemy* pThis, sBattleTargetable* pTargetable)
 {
@@ -502,6 +517,12 @@ void battleGenericEnemy_draw(sBattleGenericEnemy* pThis)
         pThis->m14_flags &= ~0x800000;
         clearLightColor();
     }
+}
+
+// 060a411c (BTL_A5)
+void battleGenericEnemy_drawDebug(sBattleGenericEnemy* pThis, sSaturnPtr stateNames, s32 row)
+{
+    Unimplemented();
 }
 
 // 060a3c88 (BTL_A5)

@@ -15,3 +15,4 @@ struct sBTL_A5_FormationTask : public s_workAreaTemplateWithArgAndBase<sBTL_A5_F
 };
 
 void BTL_A5_createFormation(s_workAreaCopy* pParent, u32 arg0);
+void BTL_A5_createVoiceText(p_workArea pParent, s16 textIndex, s16 duration, const char* pcmName);

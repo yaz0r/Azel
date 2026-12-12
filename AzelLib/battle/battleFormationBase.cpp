@@ -6,6 +6,7 @@
 #include "battleEngineSub0.h"
 #include "battleDebug.h"
 #include "battleTextDisplay.h"
+#include "battleIntro.h"
 
 void battleEngine_displayAttackName(int param1, int param2, int param3);
 void battleEngine_PlayAttackCamera(int param1);
@@ -68,6 +69,27 @@ void formationUpdatePosition(sFormationPositionBlock* pBlock, sVec3_FP* pBattleC
     pBlock->m0_position.m0_X = pBattleCenter->m0_X + pBlock->m60_currentInterp.m0_X;
     pBlock->m0_position.m4_Y = pBattleCenter->m4_Y + pBlock->m60_currentInterp.m4_Y;
     pBlock->m0_position.m8_Z = pBattleCenter->m8_Z + pBlock->m60_currentInterp.m8_Z;
+}
+
+// 060a27dc (BTL_A5)
+void formationEnableAttackCamera(sFormationTaskBase* pThis)
+{
+    battleEngine_enableAttackCamera();
+    battleEngine_setDesiredCameraPositionPointer(&pThis->mC0_position2);
+    battleEngine_setCurrentCameraPositionPointer(&pThis->mA8_position);
+    battleEngine_resetCameraInterpolation();
+}
+
+// 060a40d2 (BTL_A5)
+void formationDrawDebug(p_workArea pThis, sSaturnPtr stateNames)
+{
+    Unimplemented();
+}
+
+// 060a3d58 (BTL_A5)
+void formationPositionBlockDrawDebug(sFormationPositionBlock* pBlock, s32 row)
+{
+    Unimplemented();
 }
 
 // 0609b2fc

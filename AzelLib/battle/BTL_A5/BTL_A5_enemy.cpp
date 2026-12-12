@@ -25,7 +25,6 @@ struct sBTL_A5_Enemy : public s_workAreaTemplateWithArgAndBase<sBTL_A5_Enemy, sB
 {
     sBTL_A5_FormationTask* m8_formation;
     s16 m24_counter;
-    s32 mA8_soundEffectId;
     sEntityGroup* m158_entityGroup;
     sVec2_FP m15C_attackAngle;
     sBattleTargetable* m164_attackTarget;
@@ -68,7 +67,7 @@ static void BTL_A5_enemy_updateMovement(sBTL_A5_Enemy* pThis)
 }
 
 // 06061cf0
-static void BTL_A5_countEnemyKilled()
+void BTL_A5_countEnemyKilled()
 {
     increaseStatsCount(8);
 }
@@ -218,12 +217,6 @@ static void BTL_A5_enemy_startEscape(sBTL_A5_Enemy* pThis)
     pThis->m170_escapeOffset.m4_Y = MTH_Mul(0x60000, pThis->m170_escapeOffset.m4_Y);
     pThis->m170_escapeOffset.m8_Z = MTH_Mul(0x60000, pThis->m170_escapeOffset.m8_Z);
     battleGenericEnemy_cleanup(pThis, nullptr);
-}
-
-// 060a411c
-static void BTL_A5_enemy_drawDebug(sBTL_A5_Enemy* pThis, sSaturnPtr stateNames, s8 line)
-{
-    Unimplemented();
 }
 
 // 0605e54a
@@ -441,7 +434,7 @@ static void BTL_A5_enemy_Update(sBTL_A5_Enemy* pThis)
 
     if (gBattleManager->m10_battleOverlay->m10_inBattleDebug->mFlags[0x1a])
     {
-        BTL_A5_enemy_drawDebug(pThis, g_BTL_A5->getSaturnPtr(0x060b110c), pThis->m1C_entityIndex + 6);
+        battleGenericEnemy_drawDebug(pThis, g_BTL_A5->getSaturnPtr(0x060b110c), pThis->m1C_entityIndex + 6);
     }
 }
 
@@ -528,7 +521,7 @@ p_workArea BTL_A5_createEnemy(sBTL_A5_FormationTask* pParent, sEntityGroup* pGro
     pEntity->m30_motion.m60_positionOffset = readSaturnVec3(pEntity->m158_entityGroup->m8_dataTable + pEntity->m1C_entityIndex * 0xC);
     pEntity->m30_motion.m30_targetPosition = pEntity->m30_motion.m60_positionOffset;
 
-    pEntity->mA8_soundEffectId = 0xA3D;
+    pEntity->mA8_interpRate = 0xA3D;
     pEntity->m30_motion.mC_rotation.m0_X = 0;
     pEntity->m30_motion.mC_rotation.m4_Y = 0x8000000;
     pEntity->m30_motion.mC_rotation.m8_Z = 0;
