@@ -30,6 +30,16 @@ struct sOverlayBattleEntry
     // Saturn size 0x20
 };
 
+// Argument handed to objects spawned from a battle grid cell's object list
+struct sBattleGridObjectArg
+{
+    sSaturnPtr m0_objectData;
+    s32 m4_offsetX;
+    s32 m8;
+    s32 mC_offsetZ;
+    // size 0x10
+};
+
 struct battleOverlay : public sSaturnMemoryFile
 {
     battleOverlay(const char* fileName) : sSaturnMemoryFile(fileName)
@@ -42,6 +52,7 @@ struct battleOverlay : public sSaturnMemoryFile
     virtual void invoke(sSaturnPtr Func, s_workAreaCopy* pParent) = 0;
     virtual void invoke(sSaturnPtr Func, s_workAreaCopy* pParent, u32, u32) = 0;
     virtual p_workArea invokeCreateEffect(sSaturnPtr Func, s_workAreaCopy* pParent) = 0;
+    virtual p_workArea createGridObject(s_workAreaCopy* pParent, sSaturnPtr definitionEA, s32 size, sBattleGridObjectArg* pArg) { assert(0); return nullptr; }
 };
 
 extern battleOverlay* gCurrentBattleOverlay;

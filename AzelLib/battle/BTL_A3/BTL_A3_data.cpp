@@ -1,5 +1,6 @@
 #include "PDS.h"
 #include "BTL_A3_data.h"
+#include "BTL_A3_waterfall.h"
 p_workArea createPattergoHealerParticleEffect(s_workAreaCopy* pParent);
 p_workArea createPattergoMultiParticleEffect(s_workAreaCopy* pParent);
 p_workArea urchinAttack_spawnProjectile(s_workAreaCopy* pParent);
@@ -211,6 +212,25 @@ sGenericFormationData* readUrchinFormation(sSaturnPtr ptrEA)
     }
 
     return pNewData;
+}
+
+p_workArea BTL_A3_data::createGridObject(s_workAreaCopy* pParent, sSaturnPtr definitionEA, s32 size, sBattleGridObjectArg* pArg)
+{
+    switch (definitionEA.m_offset)
+    {
+    case 0x060a6eec:
+        assert(size == 0x1C);
+        return createBTL_A3_waterfall(pParent, pArg, 0);
+    case 0x060a6f00:
+        assert(size == 0x1C);
+        return createBTL_A3_waterfall(pParent, pArg, 1);
+    case 0x060a6f14:
+        assert(size == 0x1C);
+        return createBTL_A3_waterfall(pParent, pArg, 2);
+    default:
+        assert(0);
+        return nullptr;
+    }
 }
 
 p_workArea BTL_A3_data::invokeCreateEffect(sSaturnPtr Func, s_workAreaCopy* pParent)

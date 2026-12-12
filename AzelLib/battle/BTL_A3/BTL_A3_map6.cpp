@@ -452,12 +452,31 @@ void sBattleEnvironmentGridCell_Draw(sWorldGridCellTask* pThis)
 }
 
 // 06014d14
-void battleGrid_createCellSub0(sWorldGridCellTask* r4_newCellTask, s32 r5, s32 r6, s32 r7, s32 r8)
+void battleGrid_createCellObjects(sWorldGridCellTask* pCellTask, s32 cellX, s32 cellY, s32 offsetX, s32 offsetZ)
 {
-    Unimplemented(); // iterates cell object list, creates entity sub-tasks via createSubTaskWithArgWithCopy
+    for (sCellObjectListNode* pNode = gTownGrid.m140_perCellObjectList[cellY * gTownGrid.m0_sizeX + cellX]; pNode; pNode = pNode->m0_next)
+    {
+        sBattleGridObjectArg arg;
+        arg.m0_objectData = pNode->m4;
+        arg.m4_offsetX = offsetX;
+        arg.m8 = 0;
+        arg.mC_offsetZ = offsetZ;
+        sSaturnPtr definitionEA = readSaturnEA(arg.m0_objectData + 4);
+        gCurrentBattleOverlay->createGridObject(pCellTask, definitionEA, readSaturnS32(definitionEA + 0x10), &arg);
+    }
 }
 
-void battleGrid_createCell(s32 index, sWorldGrid* pGrid)
+// 06014f18
+void battleGridObject_initPosition(sBattleGridObjectArg* pArg, sVec3_FP* pPosition)
+{
+    sSaturnPtr objectData = pArg->m0_objectData;
+    pPosition->m0_X = readSaturnS32(objectData + 8) + pArg->m4_offsetX;
+    pPosition->m4_Y = readSaturnS32(objectData + 0xC);
+    pPosition->m8_Z = readSaturnS32(objectData + 0x10) + pArg->mC_offsetZ;
+}
+
+// 06014960
+void battleGrid_createRow(s32 index, sWorldGrid* pGrid)
 {
     int iVar2 = pGrid->mC;
 
@@ -484,21 +503,53 @@ void battleGrid_createCell(s32 index, sWorldGrid* pGrid)
         newCellTask->mC_position[0] += offsetX;
         newCellTask->mC_position[2] += offsetY;
 
-        battleGrid_createCellSub0(newCellTask, uVar4, uVar5, offsetX, offsetY);
+        battleGrid_createCellObjects(newCellTask, uVar4, uVar5, offsetX, offsetY);
     }
 }
 
-void battleGrid_cellFunc1(s32, sWorldGrid*)
+// 0601489e
+void battleGrid_createColumn(s32 index, sWorldGrid* pGrid)
 {
-    Unimplemented();
+    int sizeXMinusOne = pGrid->m0_sizeX - 1;
+    int sizeYMinusOne = pGrid->m4_sizeY - 1;
+
+    int cellX = (pGrid->m10_currentX + index) & sizeXMinusOne;
+    int offsetX = (~sizeXMinusOne & (pGrid->m10_currentX + index)) * pGrid->m28_cellSize;
+
+    for (int i = -2; i < 3; i++)
+    {
+        int cellY = (pGrid->m14_currentY + i) & sizeYMinusOne;
+        int offsetY = (~sizeYMinusOne & (pGrid->m14_currentY + i)) * pGrid->m28_cellSize;
+
+        sSaturnPtr cellData = pGrid->m38_EnvironmentSetup->cells[cellX][cellY];
+
+        static const sWorldGridCellTask::TypedTaskDefinition definition = { sBattleEnvironmentGridCell_Init , nullptr, sBattleEnvironmentGridCell_Draw, nullptr };
+        sWorldGridCellTask* newCellTask = createSubTaskWithArgWithCopy<sWorldGridCellTask>(pGrid->m34_dataBuffer, cellData, &definition);
+        pGrid->m40_cellTasks[(pGrid->mC + i) & 7][(pGrid->m8 + index) & 7] = newCellTask;
+
+        newCellTask->mC_position[0] += offsetX;
+        newCellTask->mC_position[2] += offsetY;
+
+        battleGrid_createCellObjects(newCellTask, cellX, cellY, offsetX, offsetY);
+    }
 }
 
-void battleGrid_cellFunc2(s32, sWorldGrid*)
+// 06014a1c
+void battleGrid_deleteColumn(s32 index, sWorldGrid* pGrid)
 {
-    Unimplemented();
+    for (int i = -2; i < 3; i++)
+    {
+        sWorldGridCellTask** cellTask = &pGrid->m40_cellTasks[(pGrid->mC + i) & 7][(index + pGrid->m8) & 7];
+        if (*cellTask)
+        {
+            (*cellTask)->getTask()->markFinished();
+            *cellTask = nullptr;
+        }
+    }
 }
 
-void battleGrid_deleteCell(s32 index, sWorldGrid* pGrid)
+// 06014a70
+void battleGrid_deleteRow(s32 index, sWorldGrid* pGrid)
 {
     for (int i = -2; i < 3; i++)
     {
@@ -513,10 +564,10 @@ void battleGrid_deleteCell(s32 index, sWorldGrid* pGrid)
 
 void initGridForBattle(npcFileDeleter* pFile, const struct sGrid* pGrid, s32 r6_sizeX, s32 r7_sizeY, s32 r8_cellSize)
 {
-    gTownGrid.m18_createCell = battleGrid_createCell;
-    gTownGrid.m1C_createCellColumn = battleGrid_cellFunc1;
-    gTownGrid.m20_deleteCell = battleGrid_deleteCell;
-    gTownGrid.m24_deleteCellColumn = battleGrid_cellFunc2;
+    gTownGrid.m18_createCell = battleGrid_createRow;
+    gTownGrid.m1C_createCellColumn = battleGrid_createColumn;
+    gTownGrid.m20_deleteCell = battleGrid_deleteRow;
+    gTownGrid.m24_deleteCellColumn = battleGrid_deleteColumn;
 
     initWorldGridData(pFile, pGrid, r6_sizeX, r7_sizeY, r8_cellSize);
 }

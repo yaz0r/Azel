@@ -14,6 +14,7 @@ extern tCoefficientTable coefficientA1;
 extern tCoefficientTable coefficientB0;
 extern tCoefficientTable coefficientB1;
 
+void battleGridObject_initPosition(struct sBattleGridObjectArg* pArg, sVec3_FP* pPosition);
 void initGridForBattle(npcFileDeleter* pFile, const struct sGrid* pGrid, s32 r6_sizeX, s32 r7_sizeY, s32 r8_cellSize);
 void BTL_A3_Env_InitVdp2(sVdp2PlaneTask* pThis);
 void BTL_A3_Env_Update(sVdp2PlaneTask* pThis);
