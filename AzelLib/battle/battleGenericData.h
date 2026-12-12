@@ -58,6 +58,7 @@ struct BTL_GenericData : public sSaturnMemoryFile
     static quadColor m_0x60ad4f6_gouraudColors;
     static quadColor m_0x60ad792_gouraudColors;
     static std::vector<std::vector<sVdp1Quad>> m_0x60abef4_animatedQuads;
+    static std::array<std::vector<sVdp1Quad>, 6> m_statusEffectQuads; // indexed by eDragonStatus
 
 private:
     BTL_GenericData();

@@ -14,6 +14,7 @@
 #include "battleGenericData.h"
 #include "kernel/graphicalObject.h"
 #include "kernel/vdp1Allocator.h"
+#include "battleDragonStatus.h"
 
 void createGunAndLaserDamage3dModel(s_workAreaCopy* pParent, sVec3_FP*, sVec3_FP*, fixedPoint);
 void update3dModelDrawFunctionForVertexAnimation(s_3dModel* r4, u8* pData);
@@ -669,12 +670,6 @@ int computeDragonDamage(int damageValue)
 // BTL_A3::0605bb9a createDamageDisplayNumber - implemented in battleDamageDisplay.cpp
 
 s32 createBattleCommandMenuSub2(s32 param1);
-
-// BTL_A3::0609ec10
-static void s_battleDragon_createStatusEffect(s_battleDragon* pThis, s16 statusIndex)
-{
-    Unimplemented();
-}
 
 // BTL_A3::060a1300
 static void s_battleDragon_applyStatusHits(s_battleDragon* pThis)

@@ -23,6 +23,7 @@ std::vector<sVdp1Quad> BTL_GenericData::m_0x60a8b0c_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a8c24_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a8fb4_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60b0658_animatedQuad;
+std::array<std::vector<sVdp1Quad>, 6> BTL_GenericData::m_statusEffectQuads;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60a9120_animatedQuad;
 std::vector<sVdp1Quad> BTL_GenericData::m_0x60ae454_animatedQuad;
 quadColor BTL_GenericData::m_0x60ad80a_gouraudColors;
@@ -116,6 +117,13 @@ BTL_GenericData::BTL_GenericData() : sSaturnMemoryFile("BTL_A3.PRG")
     m_0x60b0658_animatedQuad = initVdp1Quad(getSaturnPtr(0x60b0658));
     m_0x60a9120_animatedQuad = initVdp1Quad(getSaturnPtr(0x60a9120));
     m_0x60ae454_animatedQuad = initVdp1Quad(getSaturnPtr(0x60ae454));
+    {
+        static const u32 statusEffectQuadEAs[6] = { 0x60af9a8, 0x60af660, 0x60af7b0, 0x60af8c8, 0x60afb14, 0x60af548 };
+        for (int i = 0; i < 6; i++)
+        {
+            m_statusEffectQuads[i] = initVdp1Quad(getSaturnPtr(statusEffectQuadEAs[i]));
+        }
+    }
     {
         sSaturnPtr colorPtr = getSaturnPtr(0x060ad80a);
         for (int i = 0; i < 4; i++)
