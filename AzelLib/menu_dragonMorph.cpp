@@ -240,7 +240,7 @@ void computeLookAt(const sVec3_FP& r4, sVec2_FP& r5)
         }
         else
         {
-            r5[1] = -0x4000000;
+            r5[0] = -0x4000000;
         }
     }
     else
