@@ -46,8 +46,9 @@ void GFS_GetFileSize(GfsHn handle, s32* sectorSize, s32* numSector, s32* lastSiz
     fseek(handle.fHandle, position, SEEK_SET);
 
     *sectorSize = 0x800;
-    *numSector = size / 0x800;
-    *lastSize = size - (*numSector * 0x800);
+    // The last sector counts even when partial; lastSize is the byte count within it
+    *numSector = (size + 0x7FF) / 0x800;
+    *lastSize = size - ((*numSector - 1) * 0x800);
 }
 
 s32 numReadBytes = 0;
