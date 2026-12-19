@@ -9,6 +9,9 @@
 #include "shared/vdp2PlaneTask.h"
 #include "kernel/graphicalObject.h"
 #include "battle/battleDragon.h"
+#include "battle/battleEngine.h"
+#include "kernel/vdp1Allocator.h"
+#include "kernel/vdp1AnimatedQuad.h"
 
 void applyLayerDisplayConfig(const std::vector<std::array<s32, 2>>& r4);
 
@@ -276,6 +279,116 @@ void Create_BTL_X0_env(s_workAreaCopy* parent)
     createSubTask<sVdp2PlaneTask>((s_workArea*)parent, &def);
 }
 
+struct sBTL_X0_StormParticle : public s_workAreaTemplateWithCopy<sBTL_X0_StormParticle>
+{
+    sAnimatedQuad m8_quad;
+    sVec3_FP m14_position;
+    fixedPoint m38_scale;
+    s8 m3C_state;
+    // size 0x40
+};
+
+// 06055366
+static void BTL_X0_stormParticle_Update(sBTL_X0_StormParticle* pThis)
+{
+    if (pThis->m3C_state == 0)
+    {
+        pThis->m3C_state++;
+    }
+    else if (pThis->m3C_state == 1)
+    {
+        if (sGunShotTask_UpdateSub4(&pThis->m8_quad) & 2)
+        {
+            pThis->m_DrawMethod = nullptr;
+            pThis->getTask()->markFinished();
+        }
+    }
+    pThis->m14_position += gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta;
+}
+
+// 06055404
+static void BTL_X0_stormParticle_Draw(sBTL_X0_StormParticle* pThis)
+{
+    vdp1DrawQuadScaled(&pThis->m8_quad, &pThis->m14_position, pThis->m38_scale);
+}
+
+struct sBTL_X0_StormEmitter : public s_workAreaTemplateWithCopy<sBTL_X0_StormEmitter>
+{
+    s8 m0_state;
+    s16 m2_flashTimer;
+    s16 m4_particleTimerA;
+    s16 m6_particleTimerB;
+    // size 0xA
+};
+
+// 06055416
+static void BTL_X0_stormEmitter_spawnParticle(sBTL_X0_StormEmitter* pThis, const std::vector<sVdp1Quad>* pSprite, fixedPoint scale, sVec3_FP* pPosition)
+{
+    static const sBTL_X0_StormParticle::TypedTaskDefinition def = {
+        nullptr, &BTL_X0_stormParticle_Update, &BTL_X0_stormParticle_Draw, nullptr
+    };
+    sBTL_X0_StormParticle* pParticle = createSubTaskWithCopy<sBTL_X0_StormParticle>(pThis, &def);
+    particleInitSub(&pParticle->m8_quad, dramAllocatorEnd[10].mC_fileBundle->m4_vd1Allocation->m4_vdp1Memory, pSprite);
+    pParticle->m14_position = *pPosition;
+    pParticle->m38_scale = scale;
+}
+
+// 06055462
+static void BTL_X0_stormEmitter_Update(sBTL_X0_StormEmitter* pThis)
+{
+    static const std::vector<sVdp1Quad> spriteA = initVdp1Quad(g_BTL_X0->getSaturnPtr(0x060b6118));
+    static const std::vector<sVdp1Quad> spriteB = initVdp1Quad(g_BTL_X0->getSaturnPtr(0x060b61dc));
+    sVdp2PlaneTask* pEnv = (sVdp2PlaneTask*)gBattleManager->m10_battleOverlay->m1C_envTask;
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+
+    if (pThis->m0_state == 0)
+    {
+        pThis->m0_state++;
+        pThis->m2_flashTimer = performModulo2(0x3C, randomNumber()) + 0xF;
+        pThis->m4_particleTimerA = performModulo2(0x14, randomNumber()) + 5;
+        pThis->m6_particleTimerB = performModulo2(0x14, randomNumber()) + 10;
+    }
+    else if (pThis->m0_state == 1)
+    {
+        if (--pThis->m2_flashTimer < 0)
+        {
+            pEnv->m56 = (randomNumber() & 1) ? 1 : 10;
+            pThis->m2_flashTimer = performModulo2(0x3C, randomNumber()) + 0xF;
+        }
+        if (--pThis->m4_particleTimerA < 0)
+        {
+            pThis->m4_particleTimerA = performModulo2(0x14, randomNumber()) + 5;
+            u32 angle = (randomNumber() >> 16) & 0xFFF;
+            sVec3_FP position;
+            position.m0_X = MTH_Mul(getSin(angle), 0xC8000);
+            position.m8_Z = MTH_Mul(getCos(angle), 0xC8000);
+            s32 height = performModulo2(0x32000, randomNumber());
+            position.m0_X = pEngine->mC_battleCenter.m0_X + position.m0_X;
+            position.m4_Y = pEngine->mC_battleCenter.m4_Y + height + 0x32000;
+            position.m8_Z = pEngine->mC_battleCenter.m8_Z + position.m8_Z;
+            BTL_X0_stormEmitter_spawnParticle(pThis, &spriteA, 0x40000, &position);
+        }
+        if (--pThis->m6_particleTimerB < 0)
+        {
+            pThis->m6_particleTimerB = performModulo2(0x14, randomNumber()) + 10;
+            u32 angle = (randomNumber() >> 16) & 0xFFF;
+            sVec3_FP position;
+            position.m0_X = MTH_Mul(getSin(angle), 0xC8000);
+            position.m8_Z = MTH_Mul(getCos(angle), 0xC8000);
+            s32 height = performModulo2(0x32000, randomNumber());
+            position.m0_X = pEngine->mC_battleCenter.m0_X + position.m0_X;
+            position.m4_Y = pEngine->mC_battleCenter.m4_Y + height + 0x32000;
+            position.m8_Z = pEngine->mC_battleCenter.m8_Z + position.m8_Z;
+            BTL_X0_stormEmitter_spawnParticle(pThis, &spriteB, 0x40000, &position);
+        }
+    }
+
+    if (readKeyboardToggle(0xA9))
+    {
+        pEnv->m56 = (randomNumber() & 1) ? 1 : 10;
+    }
+}
+
 // 06054abc
 static void BTL_X0_env2_Init(sVdp2PlaneTask* pThis)
 {
@@ -365,7 +478,7 @@ static void BTL_X0_env2_Init(sVdp2PlaneTask* pThis)
     pThis->m48 = 0x3848;
 
     allocateNPC(pThis, 10);
-    Unimplemented(); // createSubTaskFromFunction for AD_EFF entity at 06055462
+    createSubTaskFromFunction<sBTL_X0_StormEmitter>(dramAllocatorEnd[10].mC_fileBundle, &BTL_X0_stormEmitter_Update);
 }
 
 // 06054d8c
