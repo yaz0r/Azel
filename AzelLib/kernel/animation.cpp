@@ -873,6 +873,7 @@ u32 createDragonStateSubData1Sub1Sub1(s_3dModel* p3dModel, sAnimationData* pMode
     return 1;
 }
 
+// 06021294
 u32 createDragonStateSubData1Sub1(s_3dModel* pDragonStateData1, sAnimationData* pAnimation)
 {
     pDragonStateData1->m30_pCurrentAnimation = pAnimation;
@@ -880,17 +881,18 @@ u32 createDragonStateSubData1Sub1(s_3dModel* pDragonStateData1, sAnimationData* 
 
     u16 flags = pAnimation->m0_flags;
 
-    if ((flags & 8) || (pDragonStateData1->mA_animationFlags & 0x100))
+    // Tracks the animation does not drive start from the default pose
+    if (!(flags & 8) || (pDragonStateData1->mA_animationFlags & 0x100))
     {
         copyPosePosition(pDragonStateData1);
     }
 
-    if (flags & 0x10)
+    if (!(flags & 0x10))
     {
         copyPoseRotation(pDragonStateData1);
     }
 
-    if (flags & 0x20)
+    if (!(flags & 0x20))
     {
         resetPoseScale(pDragonStateData1);
     }
@@ -898,6 +900,7 @@ u32 createDragonStateSubData1Sub1(s_3dModel* pDragonStateData1, sAnimationData* 
     return createDragonStateSubData1Sub1Sub1(pDragonStateData1, pAnimation);
 }
 
+// 060212de
 u32 dragonFieldTaskInitSub3Sub1Sub1(s_3dModel* pModel, sAnimationData* pAnimation)
 {
     pModel->m30_pCurrentAnimation = pAnimation;
@@ -905,17 +908,17 @@ u32 dragonFieldTaskInitSub3Sub1Sub1(s_3dModel* pModel, sAnimationData* pAnimatio
 
     u16 flags = pAnimation->m0_flags;
 
-    if ((flags & 8) || (pModel->mA_animationFlags & 0x100))
+    if (!(flags & 8) || (pModel->mA_animationFlags & 0x100))
     {
         pModel->m2C_poseData[0].m0_translation = pModel->m34_pDefaultPose->m0_bones[0].m0_translation;
     }
 
-    if (flags & 0x10)
+    if (!(flags & 0x10))
     {
         copyPoseRotation(pModel);
     }
 
-    if (flags & 0x20)
+    if (!(flags & 0x20))
     {
         resetPoseScale(pModel);
     }
@@ -1102,17 +1105,19 @@ u32 updateAndInterpolateAnimation(s_3dModel* pModel)
     return r0;
 }
 
+// 06021c9c
 u32 setupPoseInterpolation(s_3dModel* pModel, u32 interpolationLength)
 {
     if ((interpolationLength > 0) && (pModel->m38_pColorAnim == 0))
     {
         if (pModel->m48_poseDataInterpolation.size())
         {
+            // A blend already running restarts from the blended pose, not the animation's
             for (int i = 0; i < pModel->m12_numBones; i++)
             {
-                pModel->m48_poseDataInterpolation[i].m24_halfTranslation = pModel->m2C_poseData[i].m0_translation;
-                pModel->m48_poseDataInterpolation[i].m30_halfRotation = pModel->m2C_poseData[i].mC_rotation;
-                pModel->m48_poseDataInterpolation[i].m3C_halfScale = pModel->m2C_poseData[i].m18_scale;
+                pModel->m48_poseDataInterpolation[i].m24_halfTranslation = pModel->m48_poseDataInterpolation[i].m0_translation;
+                pModel->m48_poseDataInterpolation[i].m30_halfRotation = pModel->m48_poseDataInterpolation[i].mC_rotation;
+                pModel->m48_poseDataInterpolation[i].m3C_halfScale = pModel->m48_poseDataInterpolation[i].m18_scale;
             }
         }
         else

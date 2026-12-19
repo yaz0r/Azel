@@ -62,5 +62,6 @@ void sHomingLaserTask_Draw(sHomingLaserTask* pThis);
 
 // BTL_A3::0609dc3a - shift trail segments backward, insert new head position
 void sHomingLaserTask_shiftTrailSegments(sHomingLaserTrailData* pTrail, sVec3_FP* pNewPos, sVec3_FP* pAutoScroll);
+void sHomingLaserTask_shiftTrailSegmentsNoScroll(sHomingLaserTrailData* pTrail, sVec3_FP* pNewPos);
 
 void battleEngine_createHomingLaserRootTask(s_workAreaCopy* pThis, s32 param_2);

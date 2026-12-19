@@ -57,6 +57,24 @@ void sHomingLaserTask_InitSub1(sHomingLaserTrailData* pThis, p_workArea param_2,
     }
 }
 
+// BTL_X0::060ab0a0
+void sHomingLaserTask_shiftTrailSegmentsNoScroll(sHomingLaserTrailData* pTrail, sVec3_FP* pNewPos)
+{
+    s32 count = pTrail->m4_numLaserNodes;
+    while (count - 1 > pTrail->m8)
+    {
+        pTrail->m0_laserNodePosition[count - 1] = pTrail->m0_laserNodePosition[count - 2];
+        count--;
+    }
+
+    pTrail->m0_laserNodePosition[0] = *pNewPos;
+
+    if (pTrail->m8 <= pTrail->m4_numLaserNodes - 1)
+    {
+        pTrail->m8 += pTrail->mC;
+    }
+}
+
 // BTL_A3::0609dc3a
 void sHomingLaserTask_shiftTrailSegments(sHomingLaserTrailData* pTrail, sVec3_FP* pNewPos, sVec3_FP* pAutoScroll)
 {

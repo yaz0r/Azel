@@ -25,6 +25,8 @@
 #include "battle/gunShotRootTask.h"
 #include "battle/battleOverlay_C.h"
 #include "battle/battleDamageDisplay.h"
+#include "kernel/vdp1Allocator.h"
+#include "battle/battleGenericData.h"
 
 // 06063544
 static void BTL_X0_updateBodyAnimation(sBTL_X0_EnemyModel* pThis)
@@ -295,6 +297,7 @@ static void BTL_X0_cmd_attack5(sBTL_X0_EnemyModel* pThis)
 static s32 BTL_X0_projectileAngleTable[6];
 static s32 BTL_X0_projectileDirectionTable[8];
 static bool BTL_X0_projectileTablesLoaded = false;
+static sLaserData BTL_X0_projectileLaserData; // 060bcb70
 
 static void BTL_X0_loadProjectileTables()
 {
@@ -305,6 +308,7 @@ static void BTL_X0_loadProjectileTables()
     sSaturnPtr pDirs = g_BTL_X0->getSaturnPtr(0x060b7454);
     for (int i = 0; i < 8; i++)
         BTL_X0_projectileDirectionTable[i] = readSaturnS32(pDirs + i * 4);
+    BTL_GenericData::parseLaserData(BTL_X0_projectileLaserData, g_BTL_X0->getSaturnPtr(0x060bcb70));
     BTL_X0_projectileTablesLoaded = true;
 }
 
@@ -324,13 +328,16 @@ void sBTL_X0_Projectile::Update(sBTL_X0_Projectile* pThis)
         pThis->m8_position.m0_X = (s32)pThis->m8_position.m0_X + (s32)pEngine->m1A0_battleAutoScrollDelta.m0_X;
         pThis->m8_position.m4_Y = (s32)pThis->m8_position.m4_Y + (s32)pEngine->m1A0_battleAutoScrollDelta.m4_Y;
         pThis->m8_position.m8_Z = (s32)pThis->m8_position.m8_Z + (s32)pEngine->m1A0_battleAutoScrollDelta.m8_Z;
+        sHomingLaserTask_shiftTrailSegments(&pThis->m94_trail, &pThis->m8_position, &pEngine->m1A0_battleAutoScrollDelta);
     }
 
-    if (pThis->mEC_state == 0)
+    switch (pThis->mEC_state)
     {
+    case 0:
         pThis->mEC_state++;
-    }
-    else if (pThis->mEC_state == 1)
+        sHomingLaserTask_shiftTrailSegmentsNoScroll(&pThis->m94_trail, &pThis->m8_position);
+        [[fallthrough]]; // the first frame already tests for a hit
+    case 1:
     {
         sVec3_FP screenPos;
         transformAndAddVecByCurrentMatrix(&pThis->m8_position, &screenPos);
@@ -376,20 +383,26 @@ void sBTL_X0_Projectile::Update(sBTL_X0_Projectile* pThis)
             pThis->m2C_acceleration.m8_Z = MTH_Mul(pThis->m2C_acceleration.m8_Z, fixedPoint((s32)0xFFFF8000));
             pThis->mEC_state = 3;
         }
+        break;
     }
-    else if (pThis->mEC_state == 2 || pThis->mEC_state == 3)
+    case 2:
+    case 3:
     {
         s16 timer = pThis->mE4_timer1 - 1;
         pThis->mE4_timer1 = timer;
-        if (timer < 0)
+        if (timer <= 0)
             pThis->getTask()->markFinished();
+        break;
+    }
+    default:
+        break;
     }
 }
 
 // 0605e148
 void sBTL_X0_Projectile::Draw(sBTL_X0_Projectile* pThis)
 {
-    Unimplemented(); // trail rendering via FUN_060ab11e
+    sHomingLaserTask_DrawSub1(&pThis->m94_trail);
 }
 
 // 0605dce4
@@ -404,7 +417,7 @@ static void BTL_X0_fireProjectile(sBTL_X0_EnemyModel* pThis, void* hotpointData,
     if (pProj == nullptr)
         return;
 
-    pProj->m4_fileBundle = pThis->m0_fileBundle;
+    pProj->m4_vd1Allocation = dramAllocatorEnd[0].mC_fileBundle->m4_vd1Allocation;
     sVec3_FP* pSrc = (sVec3_FP*)hotpointData;
     pProj->m8_position = *pSrc;
 
@@ -414,8 +427,6 @@ static void BTL_X0_fireProjectile(sBTL_X0_EnemyModel* pThis, void* hotpointData,
     pProj->mE4_timer1 = 10;
     pProj->mE0_value = 0x1000;
     pProj->mF0_damageType = param3;
-    pProj->mEC_state = 0;
-    pProj->mE6_timer2 = 10;
 
     s32 baseYaw = 0x8000000;
     s32 pitchIdx = performModulo2(6, (s32)animIdx);
@@ -431,10 +442,19 @@ static void BTL_X0_fireProjectile(sBTL_X0_EnemyModel* pThis, void* hotpointData,
     fixedPoint cosYaw = getCos((u32)yawAngle & 0xFFF);
     fixedPoint sinYaw = getSin((u32)yawAngle & 0xFFF);
 
-    pProj->m20_velocity.m0_X = MTH_Mul(MTH_Mul(cosPitch, sinYaw), fixedPoint(0x8000));
+    pProj->m20_velocity.m0_X = MTH_Mul_5_6(cosPitch, sinYaw, fixedPoint(0x8000));
     pProj->m20_velocity.m4_Y = MTH_Mul(fixedPoint(-(s32)sinPitch), fixedPoint(0x8000));
-    pProj->m20_velocity.m8_Z = MTH_Mul(MTH_Mul(cosPitch, cosYaw), fixedPoint(0x8000));
-    pProj->m2C_acceleration = {};
+    pProj->m20_velocity.m8_Z = MTH_Mul_5_6(cosPitch, cosYaw, fixedPoint(0x8000));
+
+    // Home in on the dragon
+    const sVec3_FP& target = *pProj->m90_pDragonPosition2;
+    pProj->m2C_acceleration.m0_X = ((s32)(target.m0_X - pProj->m8_position.m0_X) >> 7) - ((s32)pProj->m20_velocity.m0_X >> 3);
+    pProj->m2C_acceleration.m4_Y = ((s32)(target.m4_Y - pProj->m8_position.m4_Y) >> 7) - ((s32)pProj->m20_velocity.m4_Y >> 3);
+    pProj->m2C_acceleration.m8_Z = ((s32)(target.m8_Z - pProj->m8_position.m8_Z) >> 7) - ((s32)pProj->m20_velocity.m8_Z >> 3);
+    pProj->mE6_timer2 = 0x10;
+
+    sHomingLaserTask_InitSub0(&pProj->m94_trail, pProj, &pProj->m8_position, pProj->m4_vd1Allocation->m4_vdp1Memory, &BTL_X0_projectileLaserData);
+    playSystemSoundEffect(0x69);
 }
 
 // 06063f76

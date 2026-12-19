@@ -2,6 +2,7 @@
 
 #include "battle/battleEnemyModels.h"
 #include "battle/interpolators/vec2FPInterpolator.h"
+#include "battle/homingLaser.h"
 
 struct s_battleDragon;
 
@@ -152,7 +153,7 @@ struct sBTL_X0_Projectile : public s_workAreaTemplateWithCopy<sBTL_X0_Projectile
     static void Update(sBTL_X0_Projectile* pThis);
     static void Draw(sBTL_X0_Projectile* pThis);
 
-    s_fileBundle* m4_fileBundle;
+    struct s_vdp1AllocationNode* m4_vd1Allocation;
     sVec3_FP m8_position;
     u8 m14_pad[0xC];
     sVec3_FP m20_velocity;
@@ -162,7 +163,7 @@ struct sBTL_X0_Projectile : public s_workAreaTemplateWithCopy<sBTL_X0_Projectile
     u8 m4C_pad[0x40];
     sBattleTargetable* m8C_pDragonTargetable;
     sVec3_FP* m90_pDragonPosition2;
-    u8 m94_trailData[0x4C];
+    sHomingLaserTrailData m94_trail;
     s32 mE0_value;
     s16 mE4_timer1;
     s16 mE6_timer2;
