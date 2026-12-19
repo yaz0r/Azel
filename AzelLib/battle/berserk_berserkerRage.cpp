@@ -254,8 +254,8 @@ static void sBerserkerRageBoltTask_Delete(sBerserkerRageBoltTask* pThis)
     // Bolt cleanup
 }
 
-// BTL_A3::06093618
-static void berserkerRage_createBolt(sBerserkerRageTask* pThis, sVec3_FP* pSource, sVec3_FP* pTarget, s16 damage, s16 targetIndex, s32 continueFlag, s32 laserDataType, s32 missFlag, s32 attackType)
+// BTL_A3::06093618 (BTL_X0 copy at 060a09ec)
+void berserkerRage_createBolt(p_workArea pThis, sVec3_FP* pSource, sVec3_FP* pTarget, s16 damage, s16 targetIndex, s32 continueFlag, s32 laserDataType, s32 missFlag, s32 attackType)
 {
     static const sBerserkerRageBoltTask::TypedTaskDefinition definition = {
         nullptr,

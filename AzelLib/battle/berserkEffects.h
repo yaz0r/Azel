@@ -25,6 +25,7 @@ void berserk_createPlasmaSwarm(s_battleEngine* pThis);
 
 // BTL_A3::060928c4 - Berserker Rage
 void berserk_createBerserkerRage(s_battleEngine* pThis, s32 attackType, sVec3_FP* pHotpoint);
+void berserkerRage_createBolt(p_workArea pThis, sVec3_FP* pSource, sVec3_FP* pTarget, s16 damage, s16 targetIndex, s32 continueFlag, s32 laserDataType, s32 missFlag, s32 attackType);
 
 // BTL_A3::060a3416
 struct sHitSparkTask;

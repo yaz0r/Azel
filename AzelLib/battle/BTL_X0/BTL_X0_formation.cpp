@@ -549,23 +549,13 @@ static void BTL_X0_formation1_Update(sBTL_X0_FormationTask* pThis)
                 battleEngine_initiateEnemyMoveDragon(moveDir, 0x1E);
                 return;
             }
-            if (rng < 0xCCCC)
+            if (rng > 0xCCCB)
             {
-                BTL_X0_setEnemyCommandOnly(pThis, 4);
-                battleEngine_initiateEnemyMoveDragon(3, 0x2D);
+                BTL_X0_setEnemyCommand(pThis, 5);
                 return;
             }
-            if (quadrant == 1 && BTL_X0_isAttackSubPartActive(pThis, 3))
-            {
-                BTL_X0_setEnemyCommand(pThis, 0x11);
-                return;
-            }
-            if (quadrant == 3 && BTL_X0_isAttackSubPartActive(pThis, 0))
-            {
-                BTL_X0_setEnemyCommand(pThis, 0x11);
-                return;
-            }
-            BTL_X0_setEnemyCommand(pThis, 5);
+            BTL_X0_setEnemyCommandOnly(pThis, 4);
+            battleEngine_initiateEnemyMoveDragon(3, 0x2D);
         }
         return;
     }
@@ -731,8 +721,7 @@ static s32 BTL_X0_isAttackSubPartActive(sBTL_X0_FormationTask* pThis, s8 partInd
     sBTL_X0_EnemyModel* pEnemy = (sBTL_X0_EnemyModel*)pThis->m74_enemyModelTask;
     if (pEnemy->m314_attackSubTask != nullptr)
     {
-        s32* attackData = (s32*)((u8*)pEnemy->m314_attackSubTask + 0x70);
-        if (attackData[partIndex] != 0)
+        if (((sBTL_X0_AttackSubTask*)pEnemy->m314_attackSubTask)->m70_partAlive[partIndex] != 0)
             return 1;
     }
     return 0;
@@ -1051,7 +1040,7 @@ static void BTL_X0_formation2_Update(sBTL_X0_FormationTask* pThis)
                 pThis->m80_mode1a = 2;
             }
         }
-        else if (mode == 3 && (*(u32*)((u8*)pEnemy + 0x14) & 4) != 0)
+        else if (mode == 3 && (pEnemy->m14_flags & 4) != 0)
         {
             pEngine->m3CC->m8 = 0;
             pEngine->m3CC->m0 = 0;
@@ -1215,7 +1204,7 @@ static void BTL_X0_formation2_Update(sBTL_X0_FormationTask* pThis)
     else if (mode == 3)
     {
         pThis->m80_mode1a = 0;
-        *(u32*)((u8*)pEnemy + 0x14) &= ~2;
+        pEnemy->m14_flags &= ~2;
         pEnemy->m30F_flag3 = 1;
         BTL_X0_setEnemyCommandOnly(pThis, 0xD);
         pEngine->m3CC->m2 = 0x5A;

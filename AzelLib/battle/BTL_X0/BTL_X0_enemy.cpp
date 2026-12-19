@@ -27,6 +27,7 @@
 #include "battle/battleDamageDisplay.h"
 #include "kernel/vdp1Allocator.h"
 #include "battle/battleGenericData.h"
+#include "battle/berserkEffects.h"
 
 // 06063544
 static void BTL_X0_updateBodyAnimation(sBTL_X0_EnemyModel* pThis)
@@ -298,6 +299,7 @@ static s32 BTL_X0_projectileAngleTable[6];
 static s32 BTL_X0_projectileDirectionTable[8];
 static bool BTL_X0_projectileTablesLoaded = false;
 static sLaserData BTL_X0_projectileLaserData; // 060bcb70
+static sLaserData BTL_X0_spiralBoltLaserData; // 060b808c
 
 static void BTL_X0_loadProjectileTables()
 {
@@ -309,6 +311,7 @@ static void BTL_X0_loadProjectileTables()
     for (int i = 0; i < 8; i++)
         BTL_X0_projectileDirectionTable[i] = readSaturnS32(pDirs + i * 4);
     BTL_GenericData::parseLaserData(BTL_X0_projectileLaserData, g_BTL_X0->getSaturnPtr(0x060bcb70));
+    BTL_GenericData::parseLaserData(BTL_X0_spiralBoltLaserData, g_BTL_X0->getSaturnPtr(0x060b808c));
     BTL_X0_projectileTablesLoaded = true;
 }
 
@@ -1911,32 +1914,1155 @@ static sBTL_X0_AttackSubPart* BTL_X0_createAttackSubPart(sBTL_X0_AttackSubTask* 
     pPart->mFC_state = 0;
     pPart->m154_parentAttackTask = pParent;
     pPart->m300_partIndex = partIndex;
-    pPart->m208_value = 0;
-    pPart->m304_state = 0;
-    pPart->m301_flag = 0;
-    pPart->m29C_value = 0x28F;
-    pPart->m2A0_value = 0x28F;
+    pPart->m208_attackCameraActive = 0;
+    pPart->m304_visible = 0;
+    pPart->m301_lastCommand = 0;
+    pPart->m29C_scaleXY = 0x28F;
+    pPart->m2A0_scaleZ = 0x28F;
     pPart->m14_flags |= 0x80000000;
     pPart->m14_flags |= 0x10000000;
 
     return pPart;
 }
 
+static void BTL_X0_attackSubPart_moveTowardTarget(sBTL_X0_AttackSubPart* pThis, const sVec3_FP* pLookTarget);
+static void BTL_X0_attackSubPart_moveToTarget(sBTL_X0_AttackSubPart* pThis, fixedPoint accel, fixedPoint damping);
+
+// 0605d600
+static void BTL_X0_attackSubPart_applyKnockback(sBTL_X0_AttackSubPart* pThis)
+{
+    sBTL_X0_AttackSubTask* pParent = pThis->m154_parentAttackTask;
+    if ((pParent->mA0_partState[pThis->m300_partIndex] != 0) && (pThis->m158_targetable.m5E_impactForce != 3))
+        return;
+
+    playSystemSoundEffect(0x17);
+    sVec2_FP lookAt;
+    computeLookAt(pThis->m158_targetable.m34_impactVector, lookAt);
+    fixedPoint cosX = getCos(((u32)lookAt[0].asS32() >> 16) & 0xFFF);
+    fixedPoint velX = MTH_Mul_5_6(cosX, getSin(((u32)lookAt[1].asS32() >> 16) & 0xFFF), -0x3000);
+    fixedPoint velY = MTH_Mul(-getSin(((u32)lookAt[0].asS32() >> 16) & 0xFFF), -0x3000);
+    fixedPoint velZ = MTH_Mul_5_6(cosX, getCos(((u32)lookAt[1].asS32() >> 16) & 0xFFF), -0x3000);
+
+    s8 force = pThis->m158_targetable.m5E_impactForce;
+    if ((force != 0) && ((force == 1) || (force == 2) || (force == 3)))
+    {
+        pThis->m260_accel.m0_X += velX;
+        pThis->m260_accel.m4_Y += velY;
+        pThis->m260_accel.m8_Z += velZ;
+        pThis->m23C_rotationAccel.m4_Y += 0x1555555;
+    }
+}
+
+// 0605d51c
+static void BTL_X0_attackSubPart_explode(sBTL_X0_AttackSubPart* pThis)
+{
+    Unimplemented(); // X0 variant of createBoneDebrisExplosion (060694f8) takes one more leading argument than the shared one
+}
+
+// 06059c00
+static void BTL_X0_attackSubPart_updateDamage(sBTL_X0_AttackSubPart* pThis)
+{
+    sBTL_X0_AttackSubTask* pParent = pThis->m154_parentAttackTask;
+    u8 partIndex = pThis->m300_partIndex;
+
+    pThis->m104_model2.m8 &= ~1;
+    bool damaged = false;
+    if (pThis->m14_flags & 0x10000000)
+        return;
+
+    if ((pThis->m14_flags & 0x80000000) == 0)
+    {
+        if (pParent->mA0_partState[partIndex] == 0)
+        {
+            pThis->m158_targetable.m60 = 0xB;
+            if (pThis->m158_targetable.m50_flags & 0x2000)
+                pThis->m158_targetable.m50_flags &= ~0x2000;
+        }
+        else
+        {
+            s16 command = pParent->m5E_partCmd[partIndex];
+            if ((command == 2) || (command == 3))
+            {
+                pThis->m104_model2.m8 |= 1;
+                if (pParent->mB4_trigger != 0)
+                {
+                    playSystemSoundEffect(0x67);
+                    pParent->mB4_trigger = 0;
+                }
+            }
+            pThis->m158_targetable.m60 = 0;
+            if ((pThis->m158_targetable.m50_flags & 0x2000) == 0)
+                pThis->m158_targetable.m50_flags |= 0x2000;
+        }
+
+        if (pThis->m158_targetable.m50_flags & 0x80000)
+        {
+            damaged = true;
+            BTL_X0_attackSubPart_applyKnockback(pThis);
+            pThis->m158_targetable.m50_flags &= ~0x80000;
+            pThis->m158_targetable.m50_flags &= ~0x20000;
+            pThis->m14_flags |= 0x40000000;
+            s16 damage = pThis->m158_targetable.m58;
+            pThis->m2F0_damageAccumulated += damage;
+            if (damage < pThis->mEE_hp)
+            {
+                pThis->mEE_hp -= damage;
+                createHitSparkEffect(pThis, pThis->m158_targetable, 0);
+            }
+            else
+            {
+                pThis->mEE_hp = 0;
+                pThis->m14_flags |= 0x80000000;
+                createDamageDisplayTask(pThis, pThis->m2F0_damageAccumulated, &pThis->m278_position, 1);
+            }
+        }
+    }
+
+    if (damaged)
+        pThis->m10_lifeMeter->m31 |= 2;
+
+    if ((pThis->m14_flags & 0x80000000) == 0)
+    {
+        if (gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m1000 && (pThis->m14_flags & 0x40000000) && (pThis->m2F0_damageAccumulated >= 0))
+        {
+            createDamageDisplayTask(pThis, pThis->m2F0_damageAccumulated, &pThis->m278_position, 1);
+            pThis->m2F0_damageAccumulated = 0;
+            pThis->m14_flags &= ~0x40000000;
+        }
+    }
+    else
+    {
+        playSystemSoundEffect(0x1B);
+        pThis->m10_lifeMeter->m31 |= 4;
+        deleteTargetable(&pThis->m158_targetable);
+        pThis->m14_flags |= 0x10000000;
+        BTL_X0_attackSubPart_explode(pThis);
+        pParent->m70_partAlive[partIndex] = 0;
+        pThis->m2F0_damageAccumulated = 0;
+        pThis->m14_flags &= ~0x40000000;
+    }
+}
+
+// 06059e70
+static void BTL_X0_attackSubPart_moveTowardTarget(sBTL_X0_AttackSubPart* pThis, const sVec3_FP* pLookTarget)
+{
+    sVec3_FP delta = pThis->m278_position - *pLookTarget;
+    sVec2_FP lookAt;
+    computeLookAt(delta, lookAt);
+    sVec3_FP targetRotation(lookAt[0], lookAt[1], 0);
+
+    if ((randomNumber() & 1) == 0)
+    {
+        fixedPoint angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        delta.m4_Y = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), 0x5000);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        fixedPoint horizontal = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), 0x5000);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        delta.m8_Z = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        delta.m0_X = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        pThis->m2A4_targetPosition = pThis->m284_homePosition + delta;
+    }
+
+    const sVec3_FP& scroll = gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta;
+    pThis->m2A4_targetPosition += scroll;
+    pThis->m278_position += scroll;
+
+    delta = pThis->m2A4_targetPosition - pThis->m278_position;
+    delta.m0_X = MTH_Mul(delta.m0_X, 0x51E);
+    delta.m4_Y = MTH_Mul(delta.m4_Y, 0x51E);
+    delta.m8_Z = MTH_Mul(delta.m8_Z, 0x51E);
+    pThis->m260_accel += delta;
+    pThis->m26C_velocity += pThis->m260_accel;
+    delta.m0_X = MTH_Mul(pThis->m26C_velocity.m0_X, 0x3333);
+    delta.m4_Y = MTH_Mul(pThis->m26C_velocity.m4_Y, 0x3333);
+    s32 dampZ = MTH_Mul(pThis->m26C_velocity.m8_Z, 0x3333);
+    pThis->m26C_velocity.m0_X -= delta.m0_X;
+    pThis->m26C_velocity.m4_Y -= delta.m4_Y;
+    pThis->m26C_velocity.m8_Z -= dampZ;
+    pThis->m278_position += pThis->m26C_velocity;
+    pThis->m260_accel = sVec3_FP(0, 0, 0);
+
+    delta = targetRotation - pThis->m254_rotation;
+    if (delta.m0_X.asS32() & 0x8000000) delta.m0_X = delta.m0_X.asS32() | (s32)0xF0000000; else delta.m0_X = delta.m0_X.asS32() & 0xFFFFFFF;
+    if (delta.m4_Y.asS32() & 0x8000000) delta.m4_Y = delta.m4_Y.asS32() | (s32)0xF0000000; else delta.m4_Y = delta.m4_Y.asS32() & 0xFFFFFFF;
+    if (delta.m8_Z.asS32() & 0x8000000) delta.m8_Z = delta.m8_Z.asS32() | (s32)0xF0000000; else delta.m8_Z = delta.m8_Z.asS32() & 0xFFFFFFF;
+    delta.m0_X = MTH_Mul(delta.m0_X, 0x28F);
+    delta.m4_Y = MTH_Mul(delta.m4_Y, 0x28F);
+    delta.m8_Z = MTH_Mul(delta.m8_Z, 0x28F);
+    pThis->m23C_rotationAccel += delta;
+    pThis->m248_rotationSpeed += pThis->m23C_rotationAccel;
+    delta.m0_X = MTH_Mul(pThis->m248_rotationSpeed.m0_X, 0x3333);
+    delta.m4_Y = MTH_Mul(pThis->m248_rotationSpeed.m4_Y, 0x3333);
+    dampZ = MTH_Mul(pThis->m248_rotationSpeed.m8_Z, 0x3333);
+    pThis->m248_rotationSpeed.m0_X -= delta.m0_X;
+    pThis->m248_rotationSpeed.m4_Y -= delta.m4_Y;
+    pThis->m248_rotationSpeed.m8_Z -= dampZ;
+    pThis->m254_rotation += pThis->m248_rotationSpeed;
+    pThis->m254_rotation.m0_X = pThis->m254_rotation.m0_X.asS32() & 0xFFFFFFF;
+    pThis->m254_rotation.m4_Y = pThis->m254_rotation.m4_Y.asS32() & 0xFFFFFFF;
+    pThis->m254_rotation.m8_Z = pThis->m254_rotation.m8_Z.asS32() & 0xFFFFFFF;
+    pThis->m23C_rotationAccel = sVec3_FP(0, 0, 0);
+}
+
+// 0605a3fc
+static void BTL_X0_attackSubPart_moveAroundDragon(sBTL_X0_AttackSubPart* pThis)
+{
+    sVec3_FP delta = pThis->m278_position - gBattleManager->m10_battleOverlay->m18_dragon->m8_position;
+    sVec2_FP lookAt;
+    computeLookAt(delta, lookAt);
+    sVec3_FP targetRotation(lookAt[0], lookAt[1], 0);
+
+    if ((randomNumber() & 1) == 0)
+    {
+        fixedPoint angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        delta.m4_Y = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), 0x14000);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        fixedPoint horizontal = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), 0x14000);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        delta.m8_Z = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        fixedPoint x = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        pThis->m2A4_targetPosition.m0_X = pThis->m284_homePosition.m0_X + x;
+        pThis->m2A4_targetPosition.m4_Y = pThis->m284_homePosition.m4_Y + delta.m4_Y;
+        pThis->m2A4_targetPosition.m8_Z = pThis->m284_homePosition.m8_Z + delta.m8_Z;
+    }
+
+    const sVec3_FP& scroll = gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta;
+    pThis->m2A4_targetPosition += scroll;
+    pThis->m278_position += scroll;
+
+    delta = pThis->m2A4_targetPosition - pThis->m278_position;
+    delta.m0_X = MTH_Mul(delta.m0_X, 0x51E);
+    delta.m4_Y = MTH_Mul(delta.m4_Y, 0x51E);
+    delta.m8_Z = MTH_Mul(delta.m8_Z, 0x51E);
+    pThis->m260_accel += delta;
+    pThis->m26C_velocity += pThis->m260_accel;
+    delta.m0_X = MTH_Mul(pThis->m26C_velocity.m0_X, 0x3333);
+    delta.m4_Y = MTH_Mul(pThis->m26C_velocity.m4_Y, 0x3333);
+    s32 dampZ = MTH_Mul(pThis->m26C_velocity.m8_Z, 0x3333);
+    pThis->m26C_velocity.m0_X -= delta.m0_X;
+    pThis->m26C_velocity.m4_Y -= delta.m4_Y;
+    pThis->m26C_velocity.m8_Z -= dampZ;
+    pThis->m278_position += pThis->m26C_velocity;
+    pThis->m260_accel = sVec3_FP(0, 0, 0);
+
+    delta = targetRotation - pThis->m254_rotation;
+    if (delta.m0_X.asS32() & 0x8000000) delta.m0_X = delta.m0_X.asS32() | (s32)0xF0000000; else delta.m0_X = delta.m0_X.asS32() & 0xFFFFFFF;
+    if (delta.m4_Y.asS32() & 0x8000000) delta.m4_Y = delta.m4_Y.asS32() | (s32)0xF0000000; else delta.m4_Y = delta.m4_Y.asS32() & 0xFFFFFFF;
+    if (delta.m8_Z.asS32() & 0x8000000) delta.m8_Z = delta.m8_Z.asS32() | (s32)0xF0000000; else delta.m8_Z = delta.m8_Z.asS32() & 0xFFFFFFF;
+    delta.m0_X = MTH_Mul(delta.m0_X, 0x28F);
+    delta.m4_Y = MTH_Mul(delta.m4_Y, 0x28F);
+    delta.m8_Z = MTH_Mul(delta.m8_Z, 0x28F);
+    pThis->m23C_rotationAccel += delta;
+    pThis->m248_rotationSpeed += pThis->m23C_rotationAccel;
+    delta.m0_X = MTH_Mul(pThis->m248_rotationSpeed.m0_X, 0x3333);
+    delta.m4_Y = MTH_Mul(pThis->m248_rotationSpeed.m4_Y, 0x3333);
+    dampZ = MTH_Mul(pThis->m248_rotationSpeed.m8_Z, 0x3333);
+    pThis->m248_rotationSpeed.m0_X -= delta.m0_X;
+    pThis->m248_rotationSpeed.m4_Y -= delta.m4_Y;
+    pThis->m248_rotationSpeed.m8_Z -= dampZ;
+    pThis->m254_rotation += pThis->m248_rotationSpeed;
+    pThis->m254_rotation.m0_X = pThis->m254_rotation.m0_X.asS32() & 0xFFFFFFF;
+    pThis->m254_rotation.m4_Y = pThis->m254_rotation.m4_Y.asS32() & 0xFFFFFFF;
+    pThis->m254_rotation.m8_Z = pThis->m254_rotation.m8_Z.asS32() & 0xFFFFFFF;
+    pThis->m23C_rotationAccel = sVec3_FP(0, 0, 0);
+}
+
+// 0605c2e8
+static void BTL_X0_attackSubPart_moveToTarget(sBTL_X0_AttackSubPart* pThis, fixedPoint accel, fixedPoint damping)
+{
+    const sVec3_FP& scroll = gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta;
+    pThis->m2A4_targetPosition += scroll;
+    pThis->m278_position += scroll;
+    pThis->m2B0_lookAtTarget += scroll;
+
+    sVec3_FP delta = pThis->m2A4_targetPosition - pThis->m278_position;
+    delta.m0_X = MTH_Mul(delta.m0_X, accel);
+    delta.m4_Y = MTH_Mul(delta.m4_Y, accel);
+    delta.m8_Z = MTH_Mul(delta.m8_Z, accel);
+    pThis->m260_accel += delta;
+    pThis->m26C_velocity += pThis->m260_accel;
+    delta.m0_X = MTH_Mul(pThis->m26C_velocity.m0_X, damping);
+    delta.m4_Y = MTH_Mul(pThis->m26C_velocity.m4_Y, damping);
+    s32 dampZ = MTH_Mul(pThis->m26C_velocity.m8_Z, damping);
+    pThis->m26C_velocity.m0_X -= delta.m0_X;
+    pThis->m26C_velocity.m4_Y -= delta.m4_Y;
+    pThis->m26C_velocity.m8_Z -= dampZ;
+    pThis->m278_position += pThis->m26C_velocity;
+    pThis->m260_accel = sVec3_FP(0, 0, 0);
+
+    delta = pThis->m278_position - pThis->m2B0_lookAtTarget;
+    sVec2_FP lookAt;
+    computeLookAt(delta, lookAt);
+    delta.m0_X = lookAt[0] - pThis->m254_rotation.m0_X;
+    delta.m4_Y = lookAt[1] - pThis->m254_rotation.m4_Y;
+    delta.m8_Z = -pThis->m254_rotation.m8_Z;
+    if (delta.m0_X.asS32() & 0x8000000) delta.m0_X = delta.m0_X.asS32() | (s32)0xF0000000; else delta.m0_X = delta.m0_X.asS32() & 0xFFFFFFF;
+    if (delta.m4_Y.asS32() & 0x8000000) delta.m4_Y = delta.m4_Y.asS32() | (s32)0xF0000000; else delta.m4_Y = delta.m4_Y.asS32() & 0xFFFFFFF;
+    if (delta.m8_Z.asS32() & 0x8000000) delta.m8_Z = delta.m8_Z.asS32() | (s32)0xF0000000; else delta.m8_Z = delta.m8_Z.asS32() & 0xFFFFFFF;
+    delta.m0_X = MTH_Mul(delta.m0_X, 0x28F);
+    delta.m4_Y = MTH_Mul(delta.m4_Y, 0x28F);
+    delta.m8_Z = MTH_Mul(delta.m8_Z, 0x28F);
+    pThis->m23C_rotationAccel += delta;
+    pThis->m248_rotationSpeed += pThis->m23C_rotationAccel;
+    delta.m0_X = MTH_Mul(pThis->m248_rotationSpeed.m0_X, 0x3333);
+    delta.m4_Y = MTH_Mul(pThis->m248_rotationSpeed.m4_Y, 0x3333);
+    dampZ = MTH_Mul(pThis->m248_rotationSpeed.m8_Z, 0x3333);
+    pThis->m248_rotationSpeed.m0_X -= delta.m0_X;
+    pThis->m248_rotationSpeed.m4_Y -= delta.m4_Y;
+    pThis->m248_rotationSpeed.m8_Z -= dampZ;
+    pThis->m254_rotation += pThis->m248_rotationSpeed;
+    pThis->m254_rotation.m0_X = pThis->m254_rotation.m0_X.asS32() & 0xFFFFFFF;
+    pThis->m254_rotation.m4_Y = pThis->m254_rotation.m4_Y.asS32() & 0xFFFFFFF;
+    pThis->m254_rotation.m8_Z = pThis->m254_rotation.m8_Z.asS32() & 0xFFFFFFF;
+    pThis->m23C_rotationAccel = sVec3_FP(0, 0, 0);
+
+    if (--pThis->m2F8_timer < 0)
+        pThis->mFC_state++;
+}
+
+// 0605d75c
+static void BTL_X0_attackSubPart_updateAttackCamera(sBTL_X0_AttackSubPart* pThis, u16 followState, u16 endState, u16 duration)
+{
+    if (pThis->m2F6_cameraTimer > duration)
+    {
+        if (pThis->m208_attackCameraActive == 1)
+        {
+            battleEngine_restoreCameraAfterEnemyAttack();
+            pThis->m208_attackCameraActive = 0;
+        }
+    }
+    else
+    {
+        sVec3_FP cameraOffsetUnit = readSaturnVec3(g_BTL_X0->getSaturnPtr(0x060b73cc));
+        sVec3_FP cameraOffset;
+        cameraOffset.m0_X = MTH_Mul(cameraOffsetUnit.m0_X, pThis->m204_cameraDistance);
+        cameraOffset.m4_Y = MTH_Mul(cameraOffsetUnit.m4_Y, pThis->m204_cameraDistance);
+        cameraOffset.m8_Z = MTH_Mul(cameraOffsetUnit.m8_Z, pThis->m204_cameraDistance);
+        battleEngineSub1_UpdateSub2(&pThis->m1C8_cameraPosition, gBattleManager->m10_battleOverlay->m18_dragon->m8_position, cameraOffset, pThis->m1F8_cameraRotation);
+
+        s32 minY = gBattleManager->m10_battleOverlay->mC_targetSystem->m204_cameraMaxAltitude + 0x3000;
+        if (pThis->m1C8_cameraPosition.m4_Y < minY)
+            pThis->m1C8_cameraPosition.m4_Y = minY;
+
+        if (pThis->mFC_state < followState)
+        {
+            pThis->m1D4_cameraTarget = pThis->m278_position;
+            battleEngine_resetCameraInterpolation();
+        }
+        else
+        {
+            pThis->m1D4_cameraTarget = gBattleManager->m10_battleOverlay->m18_dragon->m8_position;
+        }
+
+        pThis->m1EC_cameraRotationSpeed += pThis->m1E0_cameraRotationAccel;
+        s32 dampX = MTH_Mul(pThis->m1EC_cameraRotationSpeed.m0_X, 0);
+        s32 dampY = MTH_Mul(pThis->m1EC_cameraRotationSpeed.m4_Y, 0);
+        s32 dampZ = MTH_Mul(pThis->m1EC_cameraRotationSpeed.m8_Z, 0);
+        pThis->m1EC_cameraRotationSpeed.m0_X -= dampX;
+        pThis->m1EC_cameraRotationSpeed.m4_Y -= dampY;
+        pThis->m1EC_cameraRotationSpeed.m8_Z -= dampZ;
+        pThis->m1F8_cameraRotation += pThis->m1EC_cameraRotationSpeed;
+        pThis->m1F8_cameraRotation.m0_X = pThis->m1F8_cameraRotation.m0_X.asS32() & 0xFFFFFFF;
+        pThis->m1F8_cameraRotation.m4_Y = pThis->m1F8_cameraRotation.m4_Y.asS32() & 0xFFFFFFF;
+        pThis->m1F8_cameraRotation.m8_Z = pThis->m1F8_cameraRotation.m8_Z.asS32() & 0xFFFFFFF;
+        pThis->m1E0_cameraRotationAccel = sVec3_FP(0, 0, 0);
+
+        if ((pThis->m208_attackCameraActive == 0) && (pThis->m2F6_cameraTimer == 0))
+        {
+            battleEngine_enableAttackCamera();
+            battleEngine_setCurrentCameraPositionPointer(&pThis->m1C8_cameraPosition);
+            battleEngine_setDesiredCameraPositionPointer(&pThis->m1D4_cameraTarget);
+            battleEngine_resetCameraInterpolation();
+            pThis->m208_attackCameraActive = 1;
+        }
+
+        if ((endState <= pThis->mFC_state) && (pThis->m208_attackCameraActive == 1))
+        {
+            battleEngine_restoreCameraAfterEnemyAttack();
+            pThis->m208_attackCameraActive = 0;
+        }
+    }
+    pThis->m2F6_cameraTimer++;
+}
+
+// 0605d564
+static void BTL_X0_attackSubPart_blink(sBTL_X0_AttackSubPart* pThis, s16 hiddenFrames, s16 shownFrames)
+{
+    switch (pThis->m2F2_subState)
+    {
+    case 0:
+        pThis->m2F8_timer = 0;
+        pThis->m2F2_subState++;
+        [[fallthrough]];
+    case 1:
+        if (++pThis->m2F8_timer > hiddenFrames)
+        {
+            pThis->m98_model.m8 &= ~1;
+            pThis->m2F2_subState++;
+            pThis->m304_visible = 1;
+        }
+        break;
+    case 2:
+        if (++pThis->m2F8_timer > shownFrames)
+        {
+            pThis->m98_model.m8 |= 1;
+            pThis->m2F2_subState++;
+            pThis->m304_visible = 0;
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+// 0605c146
+static void BTL_X0_attackSubPart_dive(sBTL_X0_AttackSubPart* pThis, s16 hideDuration)
+{
+    switch (pThis->mFC_state)
+    {
+    case 0:
+        pThis->m2A4_targetPosition.m0_X = pThis->m278_position.m0_X;
+        pThis->m2A4_targetPosition.m4_Y = pThis->m278_position.m4_Y;
+        pThis->m2A4_targetPosition.m8_Z = pThis->m278_position.m8_Z + 0xA000;
+        pThis->m2B0_lookAtTarget.m0_X = pThis->m278_position.m0_X;
+        pThis->m2B0_lookAtTarget.m4_Y = pThis->m278_position.m4_Y;
+        pThis->m2B0_lookAtTarget.m8_Z = pThis->m278_position.m8_Z - 0x96000;
+        pThis->m2F8_timer = 0xF;
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 1:
+        BTL_X0_attackSubPart_moveToTarget(pThis, -0x147A, 0x3333);
+        break;
+    case 2:
+        pThis->m2F8_timer = hideDuration;
+        pThis->m98_model.m8 &= ~1;
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 3:
+        pThis->m278_position += gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta;
+        if (--pThis->m2F8_timer < 0)
+        {
+            pThis->m2F8_timer = 0x18;
+            pThis->mFC_state++;
+            pThis->m98_model.m8 |= 1;
+        }
+        break;
+    case 4:
+        if (--pThis->m2F8_timer == 0)
+        {
+            gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m100_attackAnimationFinished = 1;
+        }
+        BTL_X0_attackSubPart_moveTowardTarget(pThis, &gBattleManager->m10_battleOverlay->m18_dragon->m8_position);
+        break;
+    default:
+        break;
+    }
+}
+
+// 060659c6
+void sBTL_X0_SpiralBolt::Update(sBTL_X0_SpiralBolt* pThis)
+{
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    sVec3_FP delta;
+
+    pThis->mDC_targetPosition += pEngine->m1A0_battleAutoScrollDelta;
+    if (pThis->mA4_state == 0)
+    {
+        pThis->mB8_position += pEngine->m1A0_battleAutoScrollDelta;
+        pThis->mB8_position += pThis->mC4_velocity;
+        if ((pThis->mF0_trackProgress > 0xFFFF) && (pThis->mEC_hasReachedTarget == 0))
+        {
+            pThis->mEC_hasReachedTarget = 1;
+            if (pThis->mA8_damage != 0)
+            {
+                sVec3_FP direction;
+                direction.m0_X = -pThis->mC4_velocity.m0_X;
+                direction.m4_Y = -pThis->mC4_velocity.m4_Y;
+                direction.m8_Z = -pThis->mC4_velocity.m8_Z;
+                applyDamageToDragon(*pThis->mA0_pDragonTargetable, pThis->mA8_damage, pThis->mD0_trackedPosition, 2, direction, 0x1000);
+                urchinFormation_createFadeTask(pThis, 0xC210, 0xA94E, 2, 0xA94E, 0xC210, 0x14);
+            }
+            if (gBattleManager->m10_battleOverlay->m18_dragon->m1C0_statusModifiers & 0x400)
+            {
+                pThis->mF0_trackProgress -= 0x7AE;
+                delta = pThis->mDC_targetPosition - pThis->mB8_position;
+                delta.m0_X = MTH_Mul(delta.m0_X, pThis->mF0_trackProgress);
+                delta.m4_Y = MTH_Mul(delta.m4_Y, pThis->mF0_trackProgress);
+                delta.m8_Z = MTH_Mul(delta.m8_Z, pThis->mF0_trackProgress);
+                pThis->mD0_trackedPosition = pThis->mB8_position + delta;
+                pThis->mA4_state++;
+                goto spiral;
+            }
+        }
+        delta = pThis->mDC_targetPosition - pThis->mB8_position;
+        delta.m0_X = MTH_Mul(delta.m0_X, pThis->mF0_trackProgress);
+        delta.m4_Y = MTH_Mul(delta.m4_Y, pThis->mF0_trackProgress);
+        delta.m8_Z = MTH_Mul(delta.m8_Z, pThis->mF0_trackProgress);
+        pThis->mD0_trackedPosition = pThis->mB8_position + delta;
+        pThis->mF0_trackProgress += 0x7AE;
+        if (--pThis->mAA_timer < 0)
+            pThis->getTask()->markFinished();
+    }
+    else if (pThis->mA4_state == 1)
+    {
+        pThis->mB8_position += pEngine->m1A0_battleAutoScrollDelta;
+        pThis->mB8_position += pThis->mC4_velocity;
+        pThis->mF0_trackProgress -= 0x7AE;
+        delta = pThis->mDC_targetPosition - pThis->mB8_position;
+        delta.m0_X = MTH_Mul(delta.m0_X, pThis->mF0_trackProgress);
+        delta.m4_Y = MTH_Mul(delta.m4_Y, pThis->mF0_trackProgress);
+        delta.m8_Z = MTH_Mul(delta.m8_Z, pThis->mF0_trackProgress);
+        pThis->mD0_trackedPosition = pThis->mB8_position + delta;
+        if (--pThis->mAA_timer < 0)
+            pThis->getTask()->markFinished();
+    }
+
+spiral:
+    pThis->mE8_spiralAngle += 0xE38E38;
+    if (pThis->mB4_radius < 0x1334)
+    {
+        pThis->mB4_radius = 0x1333;
+    }
+    else
+    {
+        pThis->mAC_radiusAccel += MTH_Mul(-pThis->mB4_radius, 0x2666);
+        pThis->mB0_radiusSpeed += pThis->mAC_radiusAccel;
+        pThis->mB0_radiusSpeed -= MTH_Mul(pThis->mB0_radiusSpeed, 0x8F5C);
+        pThis->mB4_radius += pThis->mB0_radiusSpeed;
+        pThis->mAC_radiusAccel = 0;
+        if (pThis->mB4_radius < 0x1333)
+            pThis->mB4_radius = 0x1333;
+    }
+
+    sVec3_FP trailHead;
+    trailHead.m0_X = MTH_Mul(getCos(((u32)pThis->mE8_spiralAngle >> 16) & 0xFFF), pThis->mB4_radius) + pThis->mD0_trackedPosition.m0_X;
+    trailHead.m4_Y = MTH_Mul(getSin(((u32)pThis->mE8_spiralAngle >> 16) & 0xFFF), pThis->mB4_radius) + pThis->mD0_trackedPosition.m4_Y;
+    trailHead.m8_Z = pThis->mD0_trackedPosition.m8_Z;
+    sHomingLaserTask_shiftTrailSegments(&pThis->m84_trail, &trailHead, &pEngine->m1A0_battleAutoScrollDelta);
+}
+
+// 06065f5c
+void sBTL_X0_SpiralBolt::Draw(sBTL_X0_SpiralBolt* pThis)
+{
+    sHomingLaserTask_DrawSub1(&pThis->m84_trail);
+}
+
+// 06065f6a
+void sBTL_X0_SpiralBolt::Delete(sBTL_X0_SpiralBolt* pThis)
+{
+}
+
+// 060657e0
+static void BTL_X0_createSpiralBolt(s_workAreaCopy* pParent, sVec3_FP* pSource, s32 spiralAngle, s16 damage, sVec3_FP velocity, sVec3_FP target)
+{
+    BTL_X0_loadProjectileTables();
+
+    static const sBTL_X0_SpiralBolt::TypedTaskDefinition definition = {
+        nullptr, &sBTL_X0_SpiralBolt::Update, &sBTL_X0_SpiralBolt::Draw, &sBTL_X0_SpiralBolt::Delete
+    };
+    sBTL_X0_SpiralBolt* pBolt = createSiblingTaskWithCopy<sBTL_X0_SpiralBolt>(pParent, &definition);
+
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    pBolt->m4_vd1Allocation = dramAllocatorEnd[0].mC_fileBundle->m4_vd1Allocation;
+    pBolt->mAA_timer = 0x4B;
+    pBolt->mF0_trackProgress = 0;
+    pBolt->mA4_state = 0;
+    pBolt->mA8_damage = damage;
+    pBolt->mA0_pDragonTargetable = &gBattleManager->m10_battleOverlay->m18_dragon->m8C;
+    pBolt->mEC_hasReachedTarget = 0;
+    pBolt->mE8_spiralAngle = spiralAngle;
+    pBolt->mC4_velocity = velocity;
+    pBolt->mDC_targetPosition = target;
+    pBolt->mD0_trackedPosition = *pSource;
+    pBolt->mD0_trackedPosition -= pEngine->m1A0_battleAutoScrollDelta;
+    pBolt->mB8_position = pBolt->mD0_trackedPosition;
+    pBolt->mAC_radiusAccel = 0;
+    pBolt->mB0_radiusSpeed = 0;
+    pBolt->mB4_radius = 0x56000;
+
+    sVec3_FP trailStart;
+    trailStart.m0_X = MTH_Mul(getCos(((u32)pBolt->mE8_spiralAngle >> 16) & 0xFFF), pBolt->mB4_radius);
+    trailStart.m4_Y = MTH_Mul(getSin(((u32)pBolt->mE8_spiralAngle >> 16) & 0xFFF), pBolt->mB4_radius);
+    trailStart.m0_X += pBolt->mD0_trackedPosition.m0_X;
+    trailStart.m4_Y += pBolt->mD0_trackedPosition.m4_Y;
+    trailStart.m8_Z = pBolt->mD0_trackedPosition.m8_Z + 0x1E000;
+    sHomingLaserTask_InitSub0(&pBolt->m84_trail, pBolt, &trailStart, pBolt->m4_vd1Allocation->m4_vdp1Memory, &BTL_X0_spiralBoltLaserData);
+}
+
+// 06065408
+static void BTL_X0_fireSpiralBolts(s_workAreaCopy* pParent, sVec3_FP* pSource, s16 damage, sVec3_FP target)
+{
+    sVec3_FP velocity;
+    switch (gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant)
+    {
+    case 0:
+    {
+        fixedPoint angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        velocity.m4_Y = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), 0x4000);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        fixedPoint horizontal = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), 0x4000);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        velocity.m8_Z = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        velocity.m0_X = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        velocity.m8_Z = -0x4000;
+        break;
+    }
+    case 1:
+    case 2:
+    case 3:
+    {
+        fixedPoint radius = MTH_Mul(randomNumber() >> 16, 0x1800);
+        fixedPoint angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        velocity.m4_Y = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), radius);
+        radius = MTH_Mul(randomNumber() >> 16, 0x1800);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        fixedPoint horizontal = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), radius);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        velocity.m8_Z = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        velocity.m0_X = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        velocity.m8_Z = (gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant == 2) ? 0 : -0x2000;
+        break;
+    }
+    default:
+        break;
+    }
+
+    BTL_X0_createSpiralBolt(pParent, pSource, 0x1555555, damage, velocity, target);
+    sSaturnPtr angleTable = g_BTL_X0->getSaturnPtr(0x060b80b4);
+    for (int i = 0; i < 5; i++)
+    {
+        BTL_X0_createSpiralBolt(pParent, pSource, readSaturnS32(angleTable + i * 4), 0, velocity, target);
+    }
+}
+
+// 0605da3a
+static bool BTL_X0_attackSubPart_isFireFrameNotReached(sBTL_X0_AttackSubPart* pThis)
+{
+    if (pThis->m98_model.m16_previousAnimationFrame != 0x1C)
+        return true;
+    return false;
+}
+
+// 0605cc10
+static void BTL_X0_attackSubPart_fireAtDragon(sBTL_X0_AttackSubPart* pThis)
+{
+    const sVec3_FP& scroll = gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta;
+    pThis->m278_position += scroll;
+    pThis->m2B0_lookAtTarget += scroll;
+
+    switch (pThis->m2F2_subState)
+    {
+    case 0:
+        berserkerRage_createBolt(pThis, (sVec3_FP*)pThis->m154_parentAttackTask->m4_attackDataBuffer, &pThis->m278_position, 0, 0, 0, 1, 0, 1);
+        pThis->m2F8_timer = 0x19;
+        pThis->m2F2_subState++;
+        [[fallthrough]];
+    case 1:
+        if (--pThis->m2F8_timer >= 0)
+            break;
+        BTL_X0_fireSpiralBolts(pThis, &pThis->m278_position, (pThis->m154_parentAttackTask->m6C_variant == 3) ? 0x140 : 0xDC,
+            gBattleManager->m10_battleOverlay->m18_dragon->m8_position);
+        pThis->m2F8_timer = 0x2D;
+        playSystemSoundEffect(0x66);
+        pThis->m2F2_subState++;
+        initAnimation(&pThis->m98_model, pThis->m0_fileBundle->getAnimation(0x234));
+        break;
+    case 2:
+        if (BTL_X0_attackSubPart_isFireFrameNotReached(pThis) && (--pThis->m2F8_timer >= 0))
+            break;
+        initAnimation(&pThis->m98_model, pThis->m0_fileBundle->getAnimation(0x230));
+        pThis->m2F8_timer = 0x12;
+        pThis->mFC_state++;
+        pThis->m2F2_subState++;
+        break;
+    default:
+        break;
+    }
+}
+
+// 0605cdf0
+static void BTL_X0_attackSubPart_chargeHeal(sBTL_X0_AttackSubPart* pThis)
+{
+    Unimplemented();
+}
+
+// 0605a9b8
+static void BTL_X0_attackSubPart_attackDragon(sBTL_X0_AttackSubPart* pThis)
+{
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    switch (pThis->mFC_state)
+    {
+    case 0:
+        pThis->m2A4_targetPosition = sVec3_FP(0, -0x28000, -0x96000);
+        pThis->m2B0_lookAtTarget = gBattleManager->m10_battleOverlay->m18_dragon->m8_position;
+        pThis->m2A4_targetPosition += pEngine->mC_battleCenter;
+        pThis->m2F8_timer = 0x25;
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 1:
+        BTL_X0_attackSubPart_moveToTarget(pThis, 0x28F, 0x3333);
+        break;
+    case 2:
+        pThis->m2F2_subState = 0;
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 3:
+        BTL_X0_attackSubPart_fireAtDragon(pThis);
+        break;
+    case 4:
+        pThis->m2A4_targetPosition = readSaturnVec3(g_BTL_X0->getSaturnPtr(0x060b739c) + (s8)(pThis->m300_partIndex * 0xC)) + pEngine->mC_battleCenter;
+        pThis->m2B0_lookAtTarget.m0_X = pThis->m2A4_targetPosition.m0_X;
+        pThis->m2B0_lookAtTarget.m4_Y = pThis->m2A4_targetPosition.m4_Y;
+        pThis->m2B0_lookAtTarget.m8_Z = pThis->m2A4_targetPosition.m8_Z - 0x64000;
+        pThis->m2F8_timer = 0x5A;
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 5:
+        BTL_X0_attackSubPart_moveToTarget(pThis, 0x28F, 0x3333);
+        break;
+    case 6:
+        pEngine->m188_flags.m100_attackAnimationFinished = 1;
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 7:
+        BTL_X0_attackSubPart_moveTowardTarget(pThis, &gBattleManager->m10_battleOverlay->m18_dragon->m8_position);
+        break;
+    default:
+        break;
+    }
+}
+
+// 0605ab9e
+static void BTL_X0_attackSubPart_healAtolm(sBTL_X0_AttackSubPart* pThis)
+{
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    sBTL_X0_AttackSubTask* pParent = pThis->m154_parentAttackTask;
+    switch (pThis->mFC_state)
+    {
+    case 0:
+        pThis->m2A4_targetPosition = sVec3_FP(0, (s32)0xFFFFB000, (s32)0xFFFE2000);
+        pThis->m2B0_lookAtTarget = *(sVec3_FP*)pParent->m4_attackDataBuffer;
+        pThis->m2A4_targetPosition += pEngine->mC_battleCenter;
+        pThis->m2F8_timer = 0x5A;
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 1:
+        BTL_X0_attackSubPart_moveToTarget(pThis, 0x28F, 0x3333);
+        break;
+    case 2:
+        pThis->m2F2_subState = 0;
+        pThis->mFC_state++;
+        playSystemSoundEffect(0x65);
+        [[fallthrough]];
+    case 3:
+        BTL_X0_attackSubPart_chargeHeal(pThis);
+        break;
+    case 4:
+    {
+        s16 heal = (pParent->m6C_variant == 1) ? 400 : 600;
+        pThis->m2A4_targetPosition = readSaturnVec3(g_BTL_X0->getSaturnPtr(0x060b739c) + (s8)(pThis->m300_partIndex * 0xC)) + pEngine->mC_battleCenter;
+        pThis->m2B0_lookAtTarget.m0_X = pThis->m2A4_targetPosition.m0_X;
+        pThis->m2B0_lookAtTarget.m4_Y = pThis->m2A4_targetPosition.m4_Y;
+        pThis->m2B0_lookAtTarget.m8_Z = pThis->m2A4_targetPosition.m8_Z - 0x64000;
+        pThis->m2F8_timer = 0x25;
+        sBTL_X0_EnemyModel* pAtolm = pParent->m0_parentEnemy;
+        if (pAtolm->mEC_hpMax <= pAtolm->mEE_hpCurrent + heal)
+            heal = pAtolm->mEC_hpMax - pAtolm->mEE_hpCurrent;
+        pAtolm->mEE_hpCurrent += heal;
+        ((sEnemyLifeMeterTask*)pAtolm->m10_lifeMeterTask)->m31 |= 2;
+        createDamageDisplayTask(pThis, -heal, (sVec3_FP*)pParent->m4_attackDataBuffer, 1);
+        pThis->mFC_state++;
+    }
+        [[fallthrough]];
+    case 5:
+        BTL_X0_attackSubPart_moveToTarget(pThis, 0x28F, 0x3333);
+        break;
+    case 6:
+        pEngine->m188_flags.m100_attackAnimationFinished = 1;
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 7:
+        BTL_X0_attackSubPart_moveTowardTarget(pThis, &gBattleManager->m10_battleOverlay->m18_dragon->m8_position);
+        break;
+    default:
+        break;
+    }
+}
+
+// 0605b670
+static void BTL_X0_attackSubPart_lightningPath(sBTL_X0_AttackSubPart* pThis)
+{
+    Unimplemented();
+}
+
+// 0605ae48
+static void BTL_X0_attackSubPart_spawn(sBTL_X0_AttackSubPart* pThis, s32 respawn)
+{
+    sBTL_X0_AttackSubTask* pParent = pThis->m154_parentAttackTask;
+    u8 partIndex = pThis->m300_partIndex;
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    sVec3_FP lookTarget;
+
+    switch (pThis->mFC_state)
+    {
+    case 0:
+    {
+        pThis->m0_fileBundle = dramAllocatorEnd[6].mC_fileBundle->m0_fileBundle;
+        switch (partIndex)
+        {
+        case 0:
+        case 3:
+            pThis->m2FA_modelOffset = 0x10;
+            pThis->m2FC_poseOffset = 0x200;
+            break;
+        case 1:
+        case 2:
+            pThis->m2FA_modelOffset = 0x14;
+            pThis->m2FC_poseOffset = 0x204;
+            break;
+        default:
+            break;
+        }
+
+        if (respawn == 0)
+        {
+            s_fileBundle* pBundle = pThis->m0_fileBundle;
+            u32 numBones = pBundle->getModelHierarchy(pThis->m2FA_modelOffset)->countNumberOfBones();
+            sSaturnPtr hotspotEA = g_BTL_X0->getSaturnPtr(0x060b710c);
+            pThis->m98_model.m_hotpointBundles.clear();
+            pThis->m98_model.m_hotpointBundles.reserve(numBones);
+            for (u32 b = 0; b < numBones; b++)
+                pThis->m98_model.m_hotpointBundles.emplace_back(hotspotEA + b * 8);
+            if (!init3DModelRawData(pThis, &pThis->m98_model, 0, pBundle, pThis->m2FA_modelOffset,
+                pBundle->getAnimation(0x230), pBundle->getStaticPose(pThis->m2FC_poseOffset, numBones), nullptr, pThis->m98_model.m_hotpointBundles.data()))
+            {
+                pParent->m80_partError[partIndex] = 1;
+                pThis->getTask()->markFinished();
+            }
+
+            u32 numBones2 = pBundle->getModelHierarchy(0x18)->countNumberOfBones();
+            if (!init3DModelRawData(pThis, &pThis->m104_model2, 0, pBundle, 0x18,
+                pBundle->getAnimation(0x238), pBundle->getStaticPose(0x208, numBones2), nullptr, nullptr))
+            {
+                pParent->m80_partError[partIndex] = 1;
+                pThis->getTask()->markFinished();
+            }
+
+            s32 skipFrames = MTH_Mul(randomNumber() >> 16, 9);
+            for (s32 i = 0; i < skipFrames + 1; i++)
+            {
+                stepAnimation(&pThis->m104_model2);
+            }
+        }
+
+        if (!pThis->m98_model.m44_hotpointData.empty() && !pThis->m98_model.m44_hotpointData[0].empty())
+        {
+            pThis->m1BC_targetablePosition = pThis->m98_model.m44_hotpointData[0][0];
+        }
+        initTargetable(&pThis->m158_targetable, pThis, &pThis->m1BC_targetablePosition,
+            (*pThis->m98_model.m40)[0].m0[0].m10, (*pThis->m98_model.m40)[0].m0[0].m0, 0, 0, 0xB);
+
+        pThis->m29C_scaleXY = 0x28F;
+        pThis->m2A0_scaleZ = 0x28F;
+        pThis->m284_homePosition = pEngine->mC_battleCenter + readSaturnVec3(g_BTL_X0->getSaturnPtr(0x060b739c) + (s8)(partIndex * 0xC));
+        pThis->m2A4_targetPosition = pThis->m284_homePosition;
+        pThis->m260_accel = sVec3_FP(0, 0, 0);
+        pThis->m26C_velocity = sVec3_FP(0, 0, 0);
+        pThis->m278_position = *(sVec3_FP*)pParent->m4_attackDataBuffer;
+        pThis->m23C_rotationAccel = sVec3_FP(0, 0, 0);
+        pThis->m248_rotationSpeed = sVec3_FP(0, 0, 0);
+        pThis->m254_rotation = sVec3_FP(0, 0, 0);
+
+        fixedPoint angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        pThis->m2B0_lookAtTarget.m4_Y = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), 0x1000);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        fixedPoint horizontal = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), 0x1000);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        pThis->m2B0_lookAtTarget.m8_Z = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        pThis->m2B0_lookAtTarget.m0_X = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        pThis->m254_rotation.m4_Y = -0x8000000;
+
+        if (pParent->m6C_variant == 3)
+        {
+            pThis->mEC_hpMax = 0x1D6;
+            pThis->mEE_hp = 0x1D6;
+        }
+        else
+        {
+            pThis->mEC_hpMax = 400;
+            pThis->mEE_hp = 400;
+        }
+
+        if (respawn == 0)
+        {
+            pThis->m10_lifeMeter = createEnemyLifeMeterTask(&pThis->m278_position, pThis->mEC_hpMax, &pThis->mEE_hp, -1);
+        }
+        else
+        {
+            pThis->m10_lifeMeter->m31 |= 2;
+        }
+
+        pThis->m1E0_cameraRotationAccel = sVec3_FP(0, 0, 0);
+        pThis->m1EC_cameraRotationSpeed = sVec3_FP(0, 0, 0);
+        pThis->m1F8_cameraRotation = sVec3_FP(0, 0, 0);
+        pThis->m1F8_cameraRotation.m4_Y = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        pThis->m1EC_cameraRotationSpeed.m4_Y = MTH_Mul(randomNumber() >> 16, 0x71C71C) - 0x38E38E;
+        pParent->m70_partAlive[partIndex] = 1;
+        pThis->m14_flags &= ~0x80000000;
+        pThis->m14_flags &= ~0x10000000;
+        pThis->m2F8_timer = 0x2D;
+        pThis->mFC_state++;
+        break;
+    }
+    case 1:
+        if (pParent->m6A_targetPart == partIndex)
+        {
+            battleEngine_enableAttackCamera();
+            battleEngine_setCurrentCameraPositionPointer(&pThis->m1C8_cameraPosition);
+            battleEngine_setDesiredCameraPositionPointer(&pThis->m278_position);
+        }
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 2:
+        battleEngine_resetCameraInterpolation();
+        pThis->m2A0_scaleZ += 0xA3D;
+        if (pThis->m2A0_scaleZ >= 0x10000)
+        {
+            fixedPoint angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+            pThis->m2B0_lookAtTarget.m4_Y = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), 0x1000);
+            angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+            fixedPoint horizontal = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), 0x1000);
+            angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+            pThis->m2B0_lookAtTarget.m8_Z = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+            angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+            pThis->m2B0_lookAtTarget.m0_X = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+            pThis->mFC_state++;
+        }
+        lookTarget = pThis->m2B0_lookAtTarget + pThis->m278_position;
+        BTL_X0_attackSubPart_moveTowardTarget(pThis, &lookTarget);
+        break;
+    case 3:
+        battleEngine_resetCameraInterpolation();
+        pThis->m29C_scaleXY += 0xA3D;
+        if (pThis->m29C_scaleXY > 0xFFFF)
+        {
+            pThis->mFC_state++;
+        }
+        lookTarget = pThis->m2B0_lookAtTarget + pThis->m278_position;
+        BTL_X0_attackSubPart_moveTowardTarget(pThis, &lookTarget);
+        break;
+    case 4:
+        if (pParent->m6A_targetPart == partIndex)
+        {
+            battleEngine_restoreCameraAfterEnemyAttack();
+        }
+        pParent->m90_partComplete[partIndex] = 0;
+        BTL_X0_attackSubPart_moveTowardTarget(pThis, &gBattleManager->m10_battleOverlay->m18_dragon->m8_position);
+        break;
+    default:
+        break;
+    }
+
+    pThis->m1EC_cameraRotationSpeed += pThis->m1E0_cameraRotationAccel;
+    s32 dampX = MTH_Mul(pThis->m1EC_cameraRotationSpeed.m0_X, 0);
+    s32 dampY = MTH_Mul(pThis->m1EC_cameraRotationSpeed.m4_Y, 0);
+    s32 dampZ = MTH_Mul(pThis->m1EC_cameraRotationSpeed.m8_Z, 0);
+    pThis->m1EC_cameraRotationSpeed.m0_X -= dampX;
+    pThis->m1EC_cameraRotationSpeed.m4_Y -= dampY;
+    pThis->m1EC_cameraRotationSpeed.m8_Z -= dampZ;
+    pThis->m1F8_cameraRotation += pThis->m1EC_cameraRotationSpeed;
+    pThis->m1F8_cameraRotation.m0_X = pThis->m1F8_cameraRotation.m0_X.asS32() & 0xFFFFFFF;
+    pThis->m1F8_cameraRotation.m4_Y = pThis->m1F8_cameraRotation.m4_Y.asS32() & 0xFFFFFFF;
+    pThis->m1F8_cameraRotation.m8_Z = pThis->m1F8_cameraRotation.m8_Z.asS32() & 0xFFFFFFF;
+    pThis->m1E0_cameraRotationAccel = sVec3_FP(0, 0, 0);
+    battleEngineSub1_UpdateSub2(&pThis->m1C8_cameraPosition, pThis->m278_position, readSaturnVec3(g_BTL_X0->getSaturnPtr(0x060b73cc)), pThis->m1F8_cameraRotation);
+}
+
 // 06059444
 void sBTL_X0_AttackSubPart::Update(sBTL_X0_AttackSubPart* pThis)
 {
-    Unimplemented();
+    sBTL_X0_AttackSubTask* pParent = pThis->m154_parentAttackTask;
+    u8 partIndex = pThis->m300_partIndex;
+
+    pThis->m284_homePosition = gBattleManager->m10_battleOverlay->m4_battleEngine->mC_battleCenter + readSaturnVec3(g_BTL_X0->getSaturnPtr(0x060b739c) + (s8)(partIndex * 0xC));
+
+    if (pParent->m0_parentEnemy->mEE_hpCurrent < 1)
+        pThis->m14_flags |= 0x80000000;
+
+    if ((pParent->m5E_partCmd[partIndex] != pThis->m301_lastCommand) && (pThis->m304_visible == 1))
+        pThis->m304_visible = 0;
+
+    switch (pParent->m5E_partCmd[partIndex])
+    {
+    case 0:
+        pThis->m14_flags |= 0x10000000;
+        break;
+    case 1:
+        if (pThis->m301_lastCommand != 1)
+            pThis->mFC_state = 0;
+        BTL_X0_attackSubPart_spawn(pThis, 0);
+        break;
+    case 2:
+        BTL_X0_attackSubPart_moveTowardTarget(pThis, &gBattleManager->m10_battleOverlay->m18_dragon->m8_position);
+        break;
+    case 3:
+        BTL_X0_attackSubPart_moveAroundDragon(pThis);
+        break;
+    case 4:
+        if (pThis->m301_lastCommand != 4)
+        {
+            pThis->mFC_state = 0;
+            pThis->m2F6_cameraTimer = 0;
+            if ((partIndex == 0) || (partIndex == 3))
+            {
+                pThis->m1E0_cameraRotationAccel = sVec3_FP(0, 0, 0);
+                pThis->m1EC_cameraRotationSpeed = sVec3_FP(0, 0, 0);
+                pThis->m1F8_cameraRotation = sVec3_FP(0, 0x8000000, 0xAAAAAA);
+                sVec3_FP offset;
+                fixedPoint angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+                offset.m4_Y = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), 0xB60B6);
+                angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+                fixedPoint horizontal = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), 0xB60B6);
+                angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+                offset.m8_Z = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+                angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+                offset.m0_X = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+                if (pParent->m6C_variant == 1)
+                {
+                    offset.m0_X = (offset.m0_X.asS32() >= 0) ? offset.m0_X.asS32() : -offset.m0_X.asS32();
+                }
+                pThis->m1E0_cameraRotationAccel += offset;
+                pThis->m204_cameraDistance = 0x18000;
+            }
+            else if ((partIndex == 1) || (partIndex == 2))
+            {
+                pThis->m1E0_cameraRotationAccel = sVec3_FP(0, 0, 0);
+                pThis->m1EC_cameraRotationSpeed = sVec3_FP(0, 0, 0);
+                pThis->m1F8_cameraRotation = sVec3_FP(0, 0x6AAAAAA, 0);
+                sVec3_FP offset;
+                fixedPoint angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+                offset.m4_Y = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), 0xB60B6);
+                angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+                fixedPoint horizontal = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), 0xB60B6);
+                angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+                offset.m8_Z = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+                angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+                offset.m0_X = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+                if (pParent->m6C_variant == 1)
+                {
+                    s32 absX = (offset.m0_X.asS32() >= 0) ? offset.m0_X.asS32() : -offset.m0_X.asS32();
+                    offset.m0_X = -absX;
+                }
+                pThis->m1E0_cameraRotationAccel += offset;
+                pThis->m204_cameraDistance = 0x28000;
+            }
+        }
+        switch (partIndex)
+        {
+        case 0:
+        case 3:
+            BTL_X0_attackSubPart_attackDragon(pThis);
+            BTL_X0_attackSubPart_updateAttackCamera(pThis, 4, 6, 200);
+            break;
+        case 1:
+        case 2:
+            BTL_X0_attackSubPart_healAtolm(pThis);
+            BTL_X0_attackSubPart_updateAttackCamera(pThis, 9, 6, 200);
+            break;
+        default:
+            break;
+        }
+        break;
+    case 5:
+        if (pThis->m301_lastCommand != 5)
+            pThis->mFC_state = 0;
+        BTL_X0_attackSubPart_dive(pThis, 0x5A);
+        break;
+    case 6:
+        if (pThis->m301_lastCommand != 6)
+            pThis->m2F2_subState = 0;
+        BTL_X0_attackSubPart_moveTowardTarget(pThis, &gBattleManager->m10_battleOverlay->m18_dragon->m8_position);
+        BTL_X0_attackSubPart_blink(pThis, 0x46, 0xE0);
+        break;
+    case 7:
+        if (pThis->m301_lastCommand != 7)
+        {
+            pThis->m1E0_cameraRotationAccel = sVec3_FP(0, 0, 0);
+            pThis->m1EC_cameraRotationSpeed = sVec3_FP(0, 0, 0);
+            pThis->m1F8_cameraRotation = sVec3_FP(0, 0x8000000, 0);
+            sVec3_FP offset;
+            fixedPoint angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+            offset.m4_Y = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), 0xB60B6);
+            angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+            fixedPoint horizontal = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), 0xB60B6);
+            angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+            offset.m8_Z = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+            angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+            offset.m0_X = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+            pThis->m1E0_cameraRotationAccel += offset;
+            pThis->mFC_state = 0;
+            pThis->m2F6_cameraTimer = 0;
+            pThis->m204_cameraDistance = 0x28000;
+        }
+        if (pParent->m6A_targetPart == partIndex)
+            BTL_X0_attackSubPart_updateAttackCamera(pThis, 3, 9, 0x118);
+        BTL_X0_attackSubPart_lightningPath(pThis);
+        break;
+    case 8:
+        break;
+    case 9:
+        if (pThis->m301_lastCommand != 9)
+            pThis->mFC_state = 0;
+        BTL_X0_attackSubPart_spawn(pThis, 1);
+        break;
+    default:
+        break;
+    }
+
+    pThis->m301_lastCommand = (u8)pParent->m5E_partCmd[partIndex];
+    if ((pParent->m5E_partCmd[partIndex] != 8) || (pThis->m14_flags & 0x80000000))
+    {
+        stepAnimation(&pThis->m98_model);
+        stepAnimation(&pThis->m104_model2);
+    }
+    BTL_X0_attackSubPart_updateDamage(pThis);
 }
 
 // 06059b12
 void sBTL_X0_AttackSubPart::Draw(sBTL_X0_AttackSubPart* pThis)
 {
-    Unimplemented();
+    if (pThis->m14_flags & 0x10000000)
+        return;
+
+    pushCurrentMatrix();
+    translateCurrentMatrix(pThis->m278_position);
+    scaleCurrentMatrixRow0(pThis->m29C_scaleXY);
+    scaleCurrentMatrixRow1(pThis->m29C_scaleXY);
+    scaleCurrentMatrixRow2(pThis->m2A0_scaleZ);
+    rotateCurrentMatrixYXZ(&pThis->m254_rotation);
+    pThis->m98_model.m18_drawFunction(&pThis->m98_model);
+    pThis->m104_model2.m18_drawFunction(&pThis->m104_model2);
+    popMatrix();
+
+    if (!pThis->m98_model.m44_hotpointData.empty() && !pThis->m98_model.m44_hotpointData[0].empty())
+    {
+        pThis->m1BC_targetablePosition = pThis->m98_model.m44_hotpointData[0][0];
+    }
 }
 
 // 06059b8e
 void sBTL_X0_AttackSubPart::Delete(sBTL_X0_AttackSubPart* pThis)
 {
+    deleteTargetable(&pThis->m158_targetable);
+    if (pThis->m10_lifeMeter != nullptr)
+    {
+        pThis->m10_lifeMeter->getTask()->markFinished();
+    }
 }
 
 static const sVec3_FP BTL_X0_attackPositions[6] = {
@@ -2001,7 +3127,7 @@ void sBTL_X0_AttackSubTask::Update(sBTL_X0_AttackSubTask* pThis)
             {
                 for (int i = 0; i < 4; i++)
                     pThis->m5E_partCmd[i] = 1;
-                pThis->m6A_targetPart = (u8)MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(4)).getInteger();
+                pThis->m6A_targetPart = (u8)(s32)MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(4));
                 pThis->mB8_pass = 1;
             }
             else
@@ -2026,7 +3152,7 @@ void sBTL_X0_AttackSubTask::Update(sBTL_X0_AttackSubTask* pThis)
         }
         else if (currentCmd == 0x15)
         {
-            pThis->m6A_targetPart = (u8)MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(4)).getInteger();
+            pThis->m6A_targetPart = (u8)(s32)MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(4));
 
             fixedPoint randA = MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(0x10000000));
             fixedPoint randB = MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(0x10000000));
@@ -2056,21 +3182,21 @@ void sBTL_X0_AttackSubTask::Update(sBTL_X0_AttackSubTask* pThis)
             for (int pair = 0; pair < 2; pair++)
             {
                 s32 remaining0 = 4 - pair * 2;
-                s32 idx0 = MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(remaining0)).getInteger();
+                s32 idx0 = (s32)MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(remaining0));
                 u8 tmp0 = pThis->m66_partOrder[idx0];
                 pThis->m66_partOrder[idx0] = pThis->m66_partOrder[3 - pair * 2];
                 pThis->m66_partOrder[3 - pair * 2] = tmp0;
                 pThis->m5E_partCmd[pair * 2] = 7;
 
                 s32 remaining1 = remaining0 - 1;
-                s32 idx1 = MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(remaining1)).getInteger();
+                s32 idx1 = (s32)MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(remaining1));
                 u8 tmp1 = pThis->m66_partOrder[idx1];
                 pThis->m66_partOrder[idx1] = pThis->m66_partOrder[3 - pair * 2 - 1];
                 pThis->m66_partOrder[3 - pair * 2 - 1] = tmp1;
                 pThis->m5E_partCmd[pair * 2 + 1] = 7;
             }
 
-            pThis->mB0_value = MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(2)).getInteger();
+            pThis->mB0_value = (s32)MTH_Mul(fixedPoint(randomNumber() >> 16), fixedPoint(2));
         }
         else
         {

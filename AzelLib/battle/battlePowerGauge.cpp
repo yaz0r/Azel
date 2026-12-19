@@ -542,8 +542,7 @@ void battlePowerGauge_draw(battlePowerGauge* pThis)
         drawGauge(gauge2, 0x24, 0, pThis->m0->m0_max, pThis->m0->m0_max, 0, bVar3 ? 0xFFE8 : 0xFFFF);
         break;
     default:
-        assert(0);
-        break;
+        break; // original skips the gauges for any other value
     }
 
     // Draw HP gauge
