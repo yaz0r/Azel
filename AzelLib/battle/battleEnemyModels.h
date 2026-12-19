@@ -36,6 +36,8 @@ struct sBattleGenericEnemy : public s_workAreaTemplateWithCopy<sBattleGenericEne
     s16 mB4_minHealth;
     s16 mB6_pendingDamage;
     std::array<battleGenericEnemyHitCallback, 4> mB8_hitCallbacks;
+    sBattleGenericEnemyMotion mC8_hitMotion;
+    s32 m140_hitReactionState;
     std::array<s16, 4> m144_quadrantLightColors;
     s16 m14C_lightColor;
     u8 m150_numLightOverrides;
@@ -43,7 +45,16 @@ struct sBattleGenericEnemy : public s_workAreaTemplateWithCopy<sBattleGenericEne
     // size 0x158
 };
 
+struct sBattleEnemyModelEntry
+{
+    u16 m0_modelOffset;
+    u16 m2_poseOffset;
+    sSaturnPtr m4_hotpoints;
+    // size 0x8
+};
+
 s32 createBattleEnemyModels(s_workArea* pOwner, s_fileBundle* pBundle, u8& modelCount, std::vector<s_3dModel>& models, sSaturnPtr dataTable, u8 count);
+s32 createBattleEnemyModels(s_workArea* pOwner, s_fileBundle* pBundle, u8& modelCount, std::vector<s_3dModel>& models, const sBattleEnemyModelEntry* pEntries, u8 count);
 void initBattleEnemyTargetables(sBattleGenericEnemy* pThis);
 
 void battleGenericEnemy_springPosition(sBattleGenericEnemyMotion* pMotion, sVec3_FP* pAnchor, s32 stiffness, s32 damping);
@@ -58,4 +69,8 @@ void battleGenericEnemy_cleanup(sBattleGenericEnemy* pThis, void (*callback)(sBa
 void battleGenericEnemy_startHitReaction(sBattleGenericEnemy* pThis, void (*callback)(sBattleGenericEnemy*));
 void battleGenericEnemy_draw(sBattleGenericEnemy* pThis);
 void battleGenericEnemy_delete(sBattleGenericEnemy* pThis);
+void battleGenericEnemy_followRotation(sBattleGenericEnemyMotion* pMotion, sVec3_FP* pAnchor);
+void battleGenericEnemy_endHitReaction(sBattleGenericEnemy* pThis);
+void battleGenericEnemy_faceFromDragon(sVec3_FP* pPosition, sVec3_FP* pRotation);
+sVec3_FP* battleGenericEnemy_getHotpoint(s_3dModel* pModel, s32 boneIndex, s32 hotpointIndex, sVec3_FP* pOut);
 void battleGenericEnemy_drawDebug(sBattleGenericEnemy* pThis, sSaturnPtr stateNames, s32 row);

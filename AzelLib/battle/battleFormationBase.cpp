@@ -1,4 +1,5 @@
 #include "PDS.h"
+#include "battleEnemyModels.h"
 #include "battleFormationBase.h"
 #include "battleManager.h"
 #include "battleOverlay.h"
@@ -45,7 +46,7 @@ s32 formationCheckEntityFlag(sEntityGroup* pGroup, u32 flagBit)
         {
             pGroup->m0_entityArray[i] = nullptr;
         }
-        else if ((entity->getTask()->m14_flags & mask) != 0)
+        else if ((static_cast<sBattleGenericEnemy*>(entity)->m14_flags & mask) != 0)
         {
             return 1;
         }
@@ -113,7 +114,7 @@ void formationTriggerAttack(sEntityGroup* pGroup, s8 attackType)
         }
         else
         {
-            Unimplemented(); // entity->m14_attackFlags |= attackBit - needs common battle entity base struct
+            static_cast<sBattleGenericEnemy*>(pEntity)->m14_flags |= attackBit;
         }
     }
 }
@@ -131,7 +132,7 @@ void formationTriggerAttackFollowup(sEntityGroup* pGroup, s8 attackType)
         }
         else
         {
-            Unimplemented(); // entity->m14_attackFlags &= ~attackBit - needs common battle entity base struct
+            static_cast<sBattleGenericEnemy*>(pEntity)->m14_flags &= ~attackBit;
         }
     }
 }

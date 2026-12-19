@@ -11,23 +11,37 @@
 #include "battleManager.h"
 #include "battleOverlay.h"
 #include "battleEngine.h"
+#include "battleDragon.h"
 
 void createExplosionAtPosition(sVec3_FP* param_1, sVec3_FP* param_2, int param_3, u8 param_4);
 void setupConditionalLightColor(int param_1);
 void clearLightColor();
 
-// 060a33a2 (BTL_A5) / 0609c5b2 (BTL_A3) - shared across all battle overlays
+// Reads a Saturn model table into host entries
 s32 createBattleEnemyModels(s_workArea* pOwner, s_fileBundle* pBundle, u8& modelCount, std::vector<s_3dModel>& models, sSaturnPtr dataTable, u8 count)
+{
+    std::vector<sBattleEnemyModelEntry> entries(count);
+    for (int i = 0; i < count; i++)
+    {
+        sSaturnPtr entry = dataTable + i * 8;
+        entries[i].m0_modelOffset = readSaturnU16(entry);
+        entries[i].m2_poseOffset = readSaturnU16(entry + 2);
+        entries[i].m4_hotpoints = readSaturnEA(entry + 4);
+    }
+    return createBattleEnemyModels(pOwner, pBundle, modelCount, models, entries.data(), count);
+}
+
+// 060a33a2 (BTL_A5) / 0609c5b2 (BTL_A3) - shared across all battle overlays
+s32 createBattleEnemyModels(s_workArea* pOwner, s_fileBundle* pBundle, u8& modelCount, std::vector<s_3dModel>& models, const sBattleEnemyModelEntry* pEntries, u8 count)
 {
     modelCount = count;
     models.resize(count);
 
     for (int i = 0; i < count; i++)
     {
-        sSaturnPtr entry = dataTable + i * 8;
-        u16 modelOffset = readSaturnU16(entry);
-        u16 poseOffset = readSaturnU16(entry + 2);
-        sSaturnPtr hotspotDataEA = readSaturnEA(entry + 4);
+        u16 modelOffset = pEntries[i].m0_modelOffset;
+        u16 poseOffset = pEntries[i].m2_poseOffset;
+        sSaturnPtr hotspotDataEA = pEntries[i].m4_hotpoints;
         s_3dModel* pModel = &models[i];
 
         sModelHierarchy* pHierarchy = pBundle->getModelHierarchy(modelOffset);
@@ -517,6 +531,55 @@ void battleGenericEnemy_draw(sBattleGenericEnemy* pThis)
         pThis->m14_flags &= ~0x800000;
         clearLightColor();
     }
+}
+
+// 060a2580 (BTL_A5)
+void battleGenericEnemy_followRotation(sBattleGenericEnemyMotion* pMotion, sVec3_FP* pAnchor)
+{
+    // the interp rate follows the motion block, as in sFormationPositionBlock
+    fixedPoint interpRate = reinterpret_cast<sFormationPositionBlock*>(pMotion)->m78_interpRate;
+    pMotion->m3C_rotationVelocity = pMotion->m54_targetRotation - pMotion->m6C_rotationOffset;
+    pMotion->m3C_rotationVelocity.m0_X = MTH_Mul(interpRate, pMotion->m3C_rotationVelocity.m0_X);
+    pMotion->m3C_rotationVelocity.m4_Y = MTH_Mul(interpRate, pMotion->m3C_rotationVelocity.m4_Y);
+    pMotion->m3C_rotationVelocity.m8_Z = MTH_Mul(interpRate, pMotion->m3C_rotationVelocity.m8_Z);
+    pMotion->m6C_rotationOffset += pMotion->m3C_rotationVelocity;
+    pMotion->mC_rotation = *pAnchor + pMotion->m6C_rotationOffset;
+}
+
+// 060a3b96 (BTL_A5)
+void battleGenericEnemy_endHitReaction(sBattleGenericEnemy* pThis)
+{
+    if (pThis->m140_hitReactionState != 0)
+    {
+        if (pThis->m140_hitReactionState == 1)
+        {
+            pThis->m14_flags &= ~0x20000000;
+            pThis->m14_flags &= ~0x40000000;
+        }
+        pThis->m140_hitReactionState = 0;
+    }
+}
+
+// 060a3c8c (BTL_A5)
+void battleGenericEnemy_faceFromDragon(sVec3_FP* pPosition, sVec3_FP* pRotation)
+{
+    sVec3_FP delta = *pPosition - gBattleManager->m10_battleOverlay->m18_dragon->m8_position;
+    sVec2_FP angles;
+    computeLookAt(delta, angles);
+    pRotation->m0_X = angles[0];
+    pRotation->m4_Y = angles[1];
+    pRotation->m8_Z = 0;
+}
+
+// 060a3d02 (BTL_A5)
+sVec3_FP* battleGenericEnemy_getHotpoint(s_3dModel* pModel, s32 boneIndex, s32 hotpointIndex, sVec3_FP* pOut)
+{
+    if (pModel->m44_hotpointData[boneIndex].size() != 0)
+    {
+        transformAndAddVec(pModel->m44_hotpointData[boneIndex][hotpointIndex], *pOut, cameraProperties2.m28[0]);
+        return pOut;
+    }
+    return nullptr;
 }
 
 // 060a411c (BTL_A5)

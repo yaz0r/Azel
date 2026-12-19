@@ -434,7 +434,7 @@ static void BTL_A7_2_formationTask_Init(sBTL_A7_2_FormationTask* pThis)
     for (int i = 0; i < pThis->mE0_entityGroup.mE_numEntities; i++)
     {
         // 060558f0
-        pThis->mE0_entityGroup.m0_entityArray[i] = createAtolmBodyEntity(pThis, &pThis->mE0_entityGroup, i);
+        pThis->mE0_entityGroup.m0_entityArray[i] = BTL_A7_2_createFlagship(pThis, &pThis->mE0_entityGroup, i);
         if (pThis->mE0_entityGroup.m0_entityArray[i] == nullptr)
             pThis->mE0_entityGroup.mF_deadCount++;
     }
@@ -442,7 +442,7 @@ static void BTL_A7_2_formationTask_Init(sBTL_A7_2_FormationTask* pThis)
     for (int i = 0; i < pThis->mF4_entityGroup2.mE_numEntities; i++)
     {
         // 0605704c
-        pThis->mF4_entityGroup2.m0_entityArray[i] = createAtolmArmEntity(pThis, &pThis->mF4_entityGroup2, i, 0);
+        pThis->mF4_entityGroup2.m0_entityArray[i] = BTL_A7_2_createPunisher(pThis, &pThis->mF4_entityGroup2, i, 0);
         if (pThis->mF4_entityGroup2.m0_entityArray[i] == nullptr)
             pThis->mF4_entityGroup2.mF_deadCount++;
     }
