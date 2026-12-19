@@ -394,6 +394,7 @@ struct s_gameStats
     u32 m38_dyne; // 38
     u32 m3C_frameCounter; //3C
 
+    s32 m44; // 44
     s32 m48; // 48
     s32 m4C; // 4C
     s32 m50; // 50

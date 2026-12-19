@@ -329,7 +329,7 @@ static void itemSphereTask_update(sItemSphereTask* pThis)
             }
         }
 
-        createItemVisualEffect(pThis, (u8)effectIndex, &pThis->m18_effectPosition, &pThis->mC_lightPosition, 1, 1);
+        createItemVisualEffect(pThis, effectIndex, &pThis->m18_effectPosition, &pThis->mC_lightPosition, 1, 1);
         battleGrid_setCameraFov(0x471c71c);
         [[fallthrough]];
     }

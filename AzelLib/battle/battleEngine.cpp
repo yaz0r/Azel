@@ -1581,6 +1581,7 @@ void monsterMoveDragonSub0(s_battleEngine* pThis)
     }
 }
 
+// BTL_A3::0606ca5c
 void battleEngine_enemyForcedMoveUpdate(s_battleEngine* pThis)
 {
     switch (pThis->m38D_battleSubMode)
@@ -1634,6 +1635,7 @@ void battleEngine_enemyForcedMoveUpdate(s_battleEngine* pThis)
                 pThis->m270_enemyAltitude[2] += pThis->m45C_perQuadrantDragonSpeed[0] + pThis->m45C_perQuadrantDragonSpeed[2];
                 pThis->m258[0] = 0;
                 pThis->m258[2] = -pThis->m45C_perQuadrantDragonSpeed[2];
+                iVar3 = 2;
                 break;
             case 5:
                 pThis->m270_enemyAltitude[2] += pThis->m45C_perQuadrantDragonSpeed[0] + pThis->m45C_perQuadrantDragonSpeed[2];
@@ -2107,11 +2109,13 @@ void battleEngine_playerOrbitUpdate(s_battleEngine* pThis)
     }
 }
 
+// BTL_A3::060688d2
 void battleEngine_processMovementMode(s_battleEngine* pThis)
 {
     if (!battleEngine_isPlayerTurnActive()) {
         gBattleManager->m10_battleOverlay->m4_battleEngine->m190[0]++;
         gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m200_suppressBattleInputs = 0;
+        return;
     }
 
     switch (pThis->m38C_battleMode)
@@ -3125,6 +3129,7 @@ void battleEngine_updateBattleMode_7(s_battleEngine* pThis)
     }
 }
 
+// BTL_A3::0606897c
 void increaseStatsCount(int statIndex)
 {
     switch (statIndex)
@@ -3141,8 +3146,23 @@ void increaseStatsCount(int statIndex)
     case 3:
         mainGameState.gameStats.m64++;
         break;
+    case 4:
+        mainGameState.gameStats.m44++;
+        break;
+    case 5:
+        mainGameState.gameStats.m48++;
+        break;
+    case 6:
+        mainGameState.gameStats.m4C++;
+        break;
+    case 7:
+        mainGameState.gameStats.m50++;
+        break;
+    case 8:
+        mainGameState.gameStats.m54++;
+        break;
     default:
-        assert(0);
+        break;
     }
 }
 
@@ -3978,7 +3998,7 @@ static void useItemSub0(s8 param1, u32 param2)
         param2 = param2 + 4;
     }
 
-    u8 effectIndex = (u8)(effectTable[param2 & 0xFF] & 0xFF);
+    u16 effectIndex = effectTable[param2 & 0xFF];
     battleGrid_setCameraFov(0x38e38e3);
     pBattleEngine->m3D0 = createItemVisualEffect(dramAllocatorEnd[0].mC_fileBundle, effectIndex, &pBattleEngine->m104_dragonPosition, &pBattleEngine->m104_dragonPosition, 1, 1);
 }

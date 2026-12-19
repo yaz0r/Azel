@@ -23,40 +23,6 @@ struct sItemVisualEffectTask : public s_workAreaTemplateWithCopy<sItemVisualEffe
     // size 0x24
 };
 
-// helper: read 3-component keyframe from big-endian animation data
-static void readAnimKeyframe(u8* animData, s16 frame, u8 dataType, sVec3_FP& out)
-{
-    if (!animData) return;
-    if (dataType == 0)
-    {
-        u8* p = animData + frame * 6;
-        out.m0_X += (s32)READ_BE_S16(p + 0) << 4;
-        out.m4_Y += (s32)READ_BE_S16(p + 2) << 4;
-        out.m8_Z += (s32)READ_BE_S16(p + 4) << 4;
-    }
-    else if (dataType == 1)
-    {
-        u8* p = animData + frame * 6;
-        out.m0_X += (s32)READ_BE_S16(p + 0) << 8;
-        out.m4_Y += (s32)READ_BE_S16(p + 2) << 8;
-        out.m8_Z += (s32)READ_BE_S16(p + 4) << 8;
-    }
-    else if (dataType == 2)
-    {
-        u8* p = animData + frame * 12;
-        out.m0_X += READ_BE_S32(p + 0) >> 4;
-        out.m4_Y += READ_BE_S32(p + 4) >> 4;
-        out.m8_Z += READ_BE_S32(p + 8) >> 4;
-    }
-    else if (dataType == 3)
-    {
-        u8* p = animData + frame * 12;
-        out.m0_X += READ_BE_S32(p + 0);
-        out.m4_Y += READ_BE_S32(p + 4);
-        out.m8_Z += READ_BE_S32(p + 8);
-    }
-}
-
 // BTL_A3::0605f630 - delete handler for item visual effect task
 static void sItemVisualEffectTask_Delete(s_workAreaTemplate<s_workArea>*)
 {
@@ -74,63 +40,106 @@ static void sItemVisualEffectTask_Delete(s_workAreaTemplate<s_workArea>*)
 // BTL_A3::0605f046
 static void sItemVisualEffectTask_Update(sItemVisualEffectTask* pThis)
 {
+    sVec3_FP camPos;
+    sVec3_FP targetPos;
+
+    // Pass 0 builds the camera position, pass 1 the point it looks at
+    for (int i = 0; i < 2; i++)
+    {
+        u8* pAnimData;
+        sVec3_FP* pSource;
+        sVec3_FP* pOutput;
+        u8 mode;
+        if (i == 0)
+        {
+            pAnimData = pThis->m14_cameraAnimData;
+            pOutput = &camPos;
+            mode = pThis->m20_pos1Mode;
+            pSource = pThis->mC_pPosition1;
+        }
+        else
+        {
+            pAnimData = pThis->m18_targetAnimData;
+            pSource = pThis->m10_pPosition2;
+            pOutput = &targetPos;
+            mode = pThis->m21_pos2Mode;
+        }
+
+        if (((mode & 1) == 0) || ((mode & 2) == 0))
+        {
+            *pOutput = *pSource;
+        }
+        else
+        {
+            transformAndAddVec(*pSource, *pOutput, *(cameraProperties2.m28 + 1));
+        }
+
+        if (pAnimData != nullptr)
+        {
+            switch (pThis->m22_dataType & 3)
+            {
+            case 0:
+            {
+                u8* p = pAnimData + pThis->m8_currentFrame * 6;
+                pOutput->m0_X += READ_BE_S16(p + 0) * 0x10;
+                pOutput->m4_Y += READ_BE_S16(p + 2) * 0x10;
+                pOutput->m8_Z += (s32)READ_BE_S16(p + 4) << 4;
+                break;
+            }
+            case 1:
+            {
+                u8* p = pAnimData + pThis->m8_currentFrame * 6;
+                pOutput->m0_X += READ_BE_S16(p + 0) * 0x100;
+                pOutput->m4_Y += READ_BE_S16(p + 2) * 0x100;
+                pOutput->m8_Z += (s32)READ_BE_S16(p + 4) << 8;
+                break;
+            }
+            case 2:
+            {
+                u8* p = pAnimData + pThis->m8_currentFrame * 0xC;
+                pOutput->m0_X += READ_BE_S32(p + 0) >> 4;
+                pOutput->m4_Y += READ_BE_S32(p + 4) >> 4;
+                pOutput->m8_Z += READ_BE_S32(p + 8) >> 4;
+                break;
+            }
+            case 3:
+            {
+                u8* p = pAnimData + pThis->m8_currentFrame * 0xC;
+                pOutput->m0_X += READ_BE_S32(p + 0);
+                pOutput->m4_Y += READ_BE_S32(p + 4);
+                pOutput->m8_Z += READ_BE_S32(p + 8);
+                break;
+            }
+            }
+        }
+    }
+
     s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
     s_battleGrid* pGrid = gBattleManager->m10_battleOverlay->m8_gridTask;
-
-    // Compute camera position (from pPosition1 + camera anim offset)
-    sVec3_FP camPos;
-    if ((pThis->m20_pos1Mode & 1) == 0 || (pThis->m20_pos1Mode & 2) == 0)
-    {
-        camPos = *pThis->mC_pPosition1;
-    }
-    else
-    {
-        transformAndAddVec(*pThis->mC_pPosition1, camPos, *(cameraProperties2.m28 + 1));
-    }
-    u8 keyframeType = pThis->m22_dataType & 3; // Ghidra: *(byte*)(param_1+0x22) & 3
-    readAnimKeyframe(pThis->m14_cameraAnimData, pThis->m8_currentFrame, keyframeType, camPos);
-
-    // Compute target position (from pPosition2 + target anim offset)
-    sVec3_FP targetPos;
-    if ((pThis->m21_pos2Mode & 1) == 0 || (pThis->m21_pos2Mode & 2) == 0)
-    {
-        targetPos = *pThis->m10_pPosition2;
-    }
-    else
-    {
-        transformAndAddVec(*pThis->m10_pPosition2, targetPos, *(cameraProperties2.m28 + 1));
-    }
-    readAnimKeyframe(pThis->m18_targetAnimData, pThis->m8_currentFrame, keyframeType, targetPos);
-
-    // Write to engine camera fields
-    pEngine->m3E8 = camPos - sVec3_FP(
-        pGrid->m1C[0] + pGrid->m28[0],
-        pGrid->m1C[1] + pGrid->m28[1],
-        pGrid->m1C[2] + pGrid->m28[2]);
+    pEngine->m3E8 = camPos - (pGrid->m1C + pGrid->m28);
     pEngine->m3F4_cameraPositionWhileShooting = targetPos;
-
     pEngine->m3E8 += pEngine->m1A0_battleAutoScrollDelta;
     pEngine->m3F4_cameraPositionWhileShooting += pEngine->m1A0_battleAutoScrollDelta;
 
-    // Apply rotation anim to grid if present
-    if (pThis->m1C_rotationAnimData)
+    // The original also prints cam/int/emp/camdata/intdata here when battle debug flag 0x1B is set
+
+    if (pThis->m1C_rotationAnimData != nullptr)
     {
-        u8* p = pThis->m1C_rotationAnimData + pThis->m8_currentFrame * 2;
-        pGrid->mB4_cameraRotation.m8_Z = (s32)READ_BE_S16(p) << 16;
+        pGrid->m64_cameraRotationTarget.m8_Z = (s32)READ_BE_S16(pThis->m1C_rotationAnimData + pThis->m8_currentFrame * 2) << 16;
     }
 
     battleEngine_resetCameraInterpolation();
     battleEngine_restoreCameraDefaultSub0();
 
     pThis->m8_currentFrame++;
-    if (pThis->m8_currentFrame >= pThis->mA_totalFrames)
+    if (pThis->mA_totalFrames <= pThis->m8_currentFrame)
     {
         pThis->getTask()->markFinished();
     }
 }
 
 // BTL_A3::0605f6ec
-p_workArea createItemVisualEffect(s_workAreaCopy* pFileBundle, u8 effectIndex, sVec3_FP* pPosition1, sVec3_FP* pPosition2, u8 param5, u8 param6)
+p_workArea createItemVisualEffect(s_workAreaCopy* pFileBundle, u16 effectIndex, sVec3_FP* pPosition1, sVec3_FP* pPosition2, u8 param5, u8 param6)
 {
     s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
 
