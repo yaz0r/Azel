@@ -1,9 +1,10 @@
 #include "PDS.h"
 #include "FPInterpolator.h"
 
+// BTL_A3::06062a5a
 void FPInterpolator_Init(sFPInterpolator* pThis)
 {
-    pThis->m8_middleValue = (pThis->mC_targetValue - pThis->m4_startValue) / 2;
+    pThis->m8_middleValue = (s32)(pThis->mC_targetValue - pThis->m4_startValue) >> 1; // arithmetic shift, as the original
     pThis->m10_currentStepValue = 0;
     pThis->m14_stepIncrement = FP_Div(0x8000000, fixedPoint::fromInteger(pThis->m18_interpolationLength));
     pThis->m0_currentValue = pThis->m4_startValue;

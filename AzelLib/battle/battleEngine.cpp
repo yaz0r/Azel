@@ -1489,9 +1489,13 @@ void addTraceLog(s_battleEngine::s_27C* pThis, const char* name)
 }
 #endif
 
+// BTL_A3::0606c330
 void battleEngine_UpdateSub7Sub0Sub1Sub1(s_battleEngine::s_27C* pThis)
 {
-    pThis->m48 = (pThis->m54 - pThis->m3C) / 2;
+    // Arithmetic shift, as the original: negative odd deltas round down
+    pThis->m48[0] = (s32)(pThis->m54[0] - pThis->m3C[0]) >> 1;
+    pThis->m48[1] = (s32)(pThis->m54[1] - pThis->m3C[1]) >> 1;
+    pThis->m48[2] = (s32)(pThis->m54[2] - pThis->m3C[2]) >> 1;
     pThis->m60_currentStep = 0;
     pThis->m64_stepSize = FP_Div(0x8000000, fixedPoint::fromInteger(pThis->m68_rate));
 
@@ -1501,9 +1505,13 @@ void battleEngine_UpdateSub7Sub0Sub1Sub1(s_battleEngine::s_27C* pThis)
     }
 }
 
+// BTL_A3::0606c23c
 void battleEngine_UpdateSub7Sub0Sub1Sub2(s_battleEngine::s_27C* pThis)
 {
-    pThis->m18_middle = (pThis->m24_targetValue - pThis->mC_initialValue) / 2;
+    // Arithmetic shift, as the original: negative odd deltas round down
+    pThis->m18_middle[0] = (s32)(pThis->m24_targetValue[0] - pThis->mC_initialValue[0]) >> 1;
+    pThis->m18_middle[1] = (s32)(pThis->m24_targetValue[1] - pThis->mC_initialValue[1]) >> 1;
+    pThis->m18_middle[2] = (s32)(pThis->m24_targetValue[2] - pThis->mC_initialValue[2]) >> 1;
     pThis->m60_currentStep = 0;
     pThis->m64_stepSize = FP_Div(0x8000000, fixedPoint::fromInteger(pThis->m68_rate));
     pThis->m0_computedValue = pThis->mC_initialValue;
