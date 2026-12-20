@@ -6,6 +6,10 @@
 #include "battle/battleEngine.h"
 #include "battle/battleEnemyModels.h"
 #include "battle/battleTargetable.h"
+#include "battle/battleDebris.h"
+#include "battle/battleHitModel.h"
+#include "battle/particleEffect.h"
+#include "kernel/rayDisplay.h"
 #include "battle/battleEnemyLifeMeter.h"
 #include "kernel/graphicalObject.h"
 #include "kernel/animation.h"
@@ -1691,17 +1695,42 @@ static u8 BTL_X0_lightColorTable_cache(int idx)
     return cached[idx];
 }
 
-// 06062a8e
-static void BTL_X0_processDamage(sBTL_X0_EnemyModel* pThis, s16 param)
+void createExplosionAtPosition(sVec3_FP* param_1, sVec3_FP* param_2, int param_3, u8 param_4);
+
+// 06064968
+static void BTL_X0_createHitModel(sBTL_X0_EnemyModel* pThis, sBattleTargetable* pTargetable)
 {
+    sBattleHitModelArgs args;
+    args.m0_parent = pThis;
+    args.m4_position = pTargetable->m28;
+    args.m10_direction = pTargetable->m34_impactVector;
+    args.m1C_maxScale = 0x10000;
+    args.m20_scaleStep = 0x1999;
+    args.m24_bundleIndex = 0;
+    args.m26_modelOffset = 8;
+    args.m28_animationOffset = 0xA0;
+    args.m2A_poseOffset = 0x94;
+    args.m2C_debrisLifetime = 0x23;
+    createBattleHitModel(&args);
+}
+
+// 06062a8e
+static void BTL_X0_processDamage(sBTL_X0_EnemyModel* pThis, s16 damage)
+{
+    bool hit = false;
     if ((pThis->m14_flags & 0x10000000) != 0)
         return;
 
     if (readKeyboardToggle(0x81) != 0)
     {
+        // Debug kill: damage read from a per-variant table at 00201798 (+0x124/+0x19C/+0x2FC/+0x304)
+        if ((u8)pThis->m308_variantIndex < 4)
+        {
+            damage = pThis->mEC_hpMax;
+        }
         pThis->mEE_hpCurrent = 0;
         pThis->m14_flags |= 0x80000000;
-        pThis->m302_damageValue = pThis->mEC_hpMax;
+        pThis->m302_damageValue = damage;
         createDamageDisplayTask((s_workAreaCopy*)pThis, pThis->m302_damageValue, &pThis->m1C_lifeMeterPosition, 0);
     }
     else if (readKeyboardToggle(0x89) != 0)
@@ -1716,13 +1745,69 @@ static void BTL_X0_processDamage(sBTL_X0_EnemyModel* pThis, s16 param)
         for (s32 i = 0; i < pThis->mF8_targetableCount; i++)
         {
             sBattleTargetable* pTargetable = (sBattleTargetable*)((u8*)pThis->m1A0_targetableArray + i * sizeof(sBattleTargetable));
-            if ((pTargetable->m50_flags & 0x80000) != 0)
+            if ((pTargetable->m50_flags & 0x80000) == 0)
+                continue;
+
+            pTargetable->m50_flags &= ~0x80000;
+            pTargetable->m50_flags &= ~0x20000;
+            // Computed into a local the original never reads
+            const sVec3_FP& scroll = gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta;
+            sVec3_FP halfScroll(MTH_Mul(0x8000, scroll.m0_X), MTH_Mul(0x8000, scroll.m4_Y), MTH_Mul(0x8000, scroll.m8_Z));
+            (void)halfScroll;
+            pThis->m14_flags |= 0x800000;
+            createExplosionAtPosition(&pTargetable->m28, nullptr, 0x10000, 1);
+            hit = true;
+            BTL_X0_createHitModel(pThis, pTargetable);
+            switch (pThis->m308_variantIndex)
             {
-                pTargetable->m50_flags &= ~0x80000;
-                pTargetable->m50_flags &= ~0x20000;
-                return;
+            case 0:
+            case 1:
+            case 3:
+                BTL_X0_playHitReaction(pThis, 4, 0x14);
+                break;
+            case 2:
+                if ((pThis->m14_flags & 2) && (gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant == 2) && (i == 0))
+                {
+                    pThis->m14_flags |= 4;
+                }
+                if (pThis->m14_flags & 4)
+                {
+                    if (i == 8)
+                    {
+                        pThis->m14_flags |= 8;
+                        pThis->m320_partTimer8 = 0x3C;
+                    }
+                    if (i == 0x13)
+                    {
+                        pThis->m14_flags |= 0x10;
+                        pThis->m322_partTimer19 = 0x3C;
+                    }
+                }
+                break;
+            default:
+                break;
             }
+            pThis->m14_flags |= 0x40000000;
+            s16 partDamage = pTargetable->m58;
+            pThis->m302_damageValue += partDamage;
+            if (pThis->mEE_hpCurrent <= partDamage)
+            {
+                pThis->mEE_hpCurrent = 0;
+                pThis->m14_flags |= 0x80000000;
+                createDamageDisplayTask((s_workAreaCopy*)pThis, pThis->m302_damageValue, &pThis->m1C_lifeMeterPosition, 0);
+                pThis->m302_damageValue = 0;
+                playSystemSoundEffect(0x6b);
+                break;
+            }
+            pThis->mEE_hpCurrent -= partDamage;
+            createHitSparkEffect(pThis, *pTargetable, 0);
+            playSystemSoundEffect(0x6a);
         }
+    }
+
+    if (hit)
+    {
+        ((sEnemyLifeMeterTask*)pThis->m10_lifeMeterTask)->m31 |= 2;
     }
 
     if ((pThis->m14_flags & 0x80000000) == 0)
@@ -1956,7 +2041,8 @@ static void BTL_X0_attackSubPart_applyKnockback(sBTL_X0_AttackSubPart* pThis)
 // 0605d51c
 static void BTL_X0_attackSubPart_explode(sBTL_X0_AttackSubPart* pThis)
 {
-    Unimplemented(); // X0 variant of createBoneDebrisExplosion (060694f8) takes one more leading argument than the shared one
+    createBoneDebris(pThis, dramAllocatorEnd[6].mC_fileBundle, &pThis->m98_model, &pThis->m278_position, &pThis->m254_rotation,
+        nullptr, nullptr, -0x2C, 0x1FFFFF, 0, 0, 0, 0x10000, 0);
 }
 
 // 06059c00
@@ -2587,7 +2673,101 @@ static void BTL_X0_attackSubPart_fireAtDragon(sBTL_X0_AttackSubPart* pThis)
 // 0605cdf0
 static void BTL_X0_attackSubPart_chargeHeal(sBTL_X0_AttackSubPart* pThis)
 {
-    Unimplemented();
+    static const std::vector<sVdp1Quad> sparkSprite = initVdp1Quad(g_BTL_X0->getSaturnPtr(0x060be308));
+    static const quadColor sparkColors = { 0xD3E0, 0xD3E0, 0xD3E0, 0xD3E0 }; // 060b73f6
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    pThis->m278_position += pEngine->m1A0_battleAutoScrollDelta;
+    pThis->m2B0_lookAtTarget += pEngine->m1A0_battleAutoScrollDelta;
+
+    switch (pThis->m2F2_subState)
+    {
+    case 0:
+        berserkerRage_createBolt(pThis, (sVec3_FP*)pThis->m154_parentAttackTask->m4_attackDataBuffer, &pThis->m278_position, 0, 0, 0, 1, 0, 1);
+        pThis->m2F8_timer = 0xF;
+        pThis->m2F2_subState++;
+        [[fallthrough]];
+    case 1:
+        if (--pThis->m2F8_timer < 0)
+        {
+            pThis->m2F8_timer = 0x5A;
+            pThis->m2F2_subState++;
+        }
+        break;
+    case 2:
+    {
+        sVec3_FP offset(0, 0x14000, ((pThis->m2F8_timer >> 3) & 1) ? -0x14000 : 0x14000);
+        pThis->m2A4_targetPosition.m0_X = pEngine->mC_battleCenter.m0_X + offset.m0_X;
+        pThis->m2A4_targetPosition.m4_Y = pEngine->mC_battleCenter.m4_Y + offset.m4_Y;
+        pThis->m2A4_targetPosition.m8_Z = pEngine->mC_battleCenter.m8_Z + offset.m8_Z;
+
+        sVec3_FP delta = pThis->m278_position - pThis->m2B0_lookAtTarget;
+        sVec2_FP lookAt;
+        computeLookAt(delta, lookAt);
+        sVec3_FP targetRotation(lookAt[0], lookAt[1], 0);
+
+        delta = pThis->m2A4_targetPosition - pThis->m278_position;
+        delta.m0_X = MTH_Mul(delta.m0_X, 0x51E);
+        delta.m4_Y = MTH_Mul(delta.m4_Y, 0x51E);
+        delta.m8_Z = MTH_Mul(delta.m8_Z, 0x51E);
+        pThis->m260_accel += delta;
+        pThis->m26C_velocity += pThis->m260_accel;
+        delta.m0_X = MTH_Mul(pThis->m26C_velocity.m0_X, 0xCCC);
+        delta.m4_Y = MTH_Mul(pThis->m26C_velocity.m4_Y, 0xCCC);
+        delta.m8_Z = MTH_Mul(pThis->m26C_velocity.m8_Z, 0xCCC);
+        pThis->m26C_velocity -= delta;
+        pThis->m278_position += pThis->m26C_velocity;
+        pThis->m260_accel = sVec3_FP(0, 0, 0);
+
+        delta = targetRotation - pThis->m254_rotation;
+        if (delta.m0_X.asS32() & 0x8000000) delta.m0_X = delta.m0_X.asS32() | (s32)0xF0000000; else delta.m0_X = delta.m0_X.asS32() & 0xFFFFFFF;
+        if (delta.m4_Y.asS32() & 0x8000000) delta.m4_Y = delta.m4_Y.asS32() | (s32)0xF0000000; else delta.m4_Y = delta.m4_Y.asS32() & 0xFFFFFFF;
+        if (delta.m8_Z.asS32() & 0x8000000) delta.m8_Z = delta.m8_Z.asS32() | (s32)0xF0000000; else delta.m8_Z = delta.m8_Z.asS32() & 0xFFFFFFF;
+        delta.m0_X = MTH_Mul(delta.m0_X, 0x51E);
+        delta.m4_Y = MTH_Mul(delta.m4_Y, 0x51E);
+        delta.m8_Z = MTH_Mul(delta.m8_Z, 0x51E);
+        pThis->m23C_rotationAccel += delta;
+        pThis->m248_rotationSpeed += pThis->m23C_rotationAccel;
+        delta.m0_X = MTH_Mul(pThis->m248_rotationSpeed.m0_X, 0x3333);
+        delta.m4_Y = MTH_Mul(pThis->m248_rotationSpeed.m4_Y, 0x3333);
+        delta.m8_Z = MTH_Mul(pThis->m248_rotationSpeed.m8_Z, 0x3333);
+        pThis->m248_rotationSpeed -= delta;
+        pThis->m254_rotation += pThis->m248_rotationSpeed;
+        pThis->m254_rotation.m0_X = pThis->m254_rotation.m0_X.asS32() & 0xFFFFFFF;
+        pThis->m254_rotation.m4_Y = pThis->m254_rotation.m4_Y.asS32() & 0xFFFFFFF;
+        pThis->m254_rotation.m8_Z = pThis->m254_rotation.m8_Z.asS32() & 0xFFFFFFF;
+        pThis->m23C_rotationAccel = sVec3_FP(0, 0, 0);
+
+        // Random spark velocity on a sphere of radius up to 0x3000
+        sVec3_FP velocity;
+        fixedPoint radius = MTH_Mul(randomNumber() >> 16, 0x3000);
+        fixedPoint angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        velocity.m4_Y = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), radius);
+        radius = MTH_Mul(randomNumber() >> 16, 0x3000);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        fixedPoint horizontal = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), radius);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        velocity.m8_Z = MTH_Mul(getSin(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        angle = MTH_Mul(randomNumber() >> 16, 0x10000000);
+        velocity.m0_X = MTH_Mul(getCos(((u32)angle.asS32() >> 16) & 0xFFF), horizontal);
+        if (velocity.m4_Y < 0)
+        {
+            velocity.m4_Y += 0x2000;
+        }
+        velocity += pEngine->m1A0_battleAutoScrollDelta;
+        sVec3_FP acceleration = readSaturnVec3(g_BTL_X0->getSaturnPtr(0x060b7400));
+        for (s32 i = 5; i != 0; i--)
+        {
+            createParticleEffect(dramAllocatorEnd[0].mC_fileBundle, &sparkSprite, &pThis->m278_position, &velocity, &acceleration, 0x30000, &sparkColors, 0x14);
+        }
+        if (--pThis->m2F8_timer < 0)
+        {
+            pThis->mFC_state++;
+        }
+        break;
+    }
+    default:
+        break;
+    }
 }
 
 // 0605a9b8
@@ -2693,10 +2873,170 @@ static void BTL_X0_attackSubPart_healAtolm(sBTL_X0_AttackSubPart* pThis)
     }
 }
 
+// 06065f88
+static void BTL_X0_drawLightningSegment(sVec3_FP* pStart, sVec3_FP* pEnd, u16 color0, u16 color1, s32 width)
+{
+    std::array<sVec3_FP, 2> segment;
+    segment[0] = *pStart;
+    segment[1] = *pEnd;
+    quadColor colors = { color0, color1, color1, color0 };
+    u16 vdp1Memory = dramAllocatorEnd[0].mC_fileBundle->m4_vd1Allocation->m4_vdp1Memory;
+    displayRaySegment(segment, width, vdp1Memory + 0xD28, 0x210, vdp1Memory + 0x2EF4, &colors, 8);
+}
+
+// 060586f0
+static void BTL_X0_createLightningStorm(sBTL_X0_AttackSubTask* pParent, sVec3_FP rotation)
+{
+    Unimplemented(); // 0xEC task 060b7258 {null, 06058924, 06058c58, 06058d48}: fade, point light, 36 shuffled bolts
+}
+
+// 0605c794
+static void BTL_X0_attackSubPart_moveAlongPath(sBTL_X0_AttackSubPart* pThis, s32 speed)
+{
+    const sVec3_FP& scroll = gBattleManager->m10_battleOverlay->m4_battleEngine->m1A0_battleAutoScrollDelta;
+    pThis->m2A4_targetPosition += scroll;
+    pThis->m278_position += scroll;
+    pThis->m2B0_lookAtTarget += scroll;
+
+    switch (pThis->m2F2_subState)
+    {
+    case 0:
+        pThis->m290_startPosition = pThis->m278_position;
+        pThis->m2EC_pathProgress = 0;
+        pThis->m2F2_subState++;
+        [[fallthrough]];
+    case 1:
+    {
+        pThis->m2EC_pathProgress += speed;
+        if (pThis->m2EC_pathProgress > 0xFFFF)
+        {
+            pThis->mFC_state++;
+            return;
+        }
+        sVec3_FP delta = pThis->m2A4_targetPosition - pThis->m290_startPosition;
+        delta.m0_X = MTH_Mul(delta.m0_X, pThis->m2EC_pathProgress);
+        delta.m4_Y = MTH_Mul(delta.m4_Y, pThis->m2EC_pathProgress);
+        delta.m8_Z = MTH_Mul(delta.m8_Z, pThis->m2EC_pathProgress);
+        pThis->m278_position = pThis->m290_startPosition + delta;
+        break;
+    }
+    default:
+        break;
+    }
+
+    pThis->m290_startPosition += scroll;
+
+    sVec3_FP delta = pThis->m278_position - pThis->m2B0_lookAtTarget;
+    sVec2_FP lookAt;
+    computeLookAt(delta, lookAt);
+    delta.m0_X = lookAt[0] - pThis->m254_rotation.m0_X;
+    delta.m4_Y = lookAt[1] - pThis->m254_rotation.m4_Y;
+    delta.m8_Z = -pThis->m254_rotation.m8_Z;
+    if (delta.m0_X.asS32() & 0x8000000) delta.m0_X = delta.m0_X.asS32() | (s32)0xF0000000; else delta.m0_X = delta.m0_X.asS32() & 0xFFFFFFF;
+    if (delta.m4_Y.asS32() & 0x8000000) delta.m4_Y = delta.m4_Y.asS32() | (s32)0xF0000000; else delta.m4_Y = delta.m4_Y.asS32() & 0xFFFFFFF;
+    if (delta.m8_Z.asS32() & 0x8000000) delta.m8_Z = delta.m8_Z.asS32() | (s32)0xF0000000; else delta.m8_Z = delta.m8_Z.asS32() & 0xFFFFFFF;
+    delta.m0_X = MTH_Mul(delta.m0_X, 0x170A);
+    delta.m4_Y = MTH_Mul(delta.m4_Y, 0x170A);
+    delta.m8_Z = MTH_Mul(delta.m8_Z, 0x170A);
+    pThis->m23C_rotationAccel += delta;
+    pThis->m248_rotationSpeed += pThis->m23C_rotationAccel;
+    delta.m0_X = MTH_Mul(pThis->m248_rotationSpeed.m0_X, 0x9999);
+    delta.m4_Y = MTH_Mul(pThis->m248_rotationSpeed.m4_Y, 0x9999);
+    delta.m8_Z = MTH_Mul(pThis->m248_rotationSpeed.m8_Z, 0x9999);
+    pThis->m248_rotationSpeed -= delta;
+    pThis->m254_rotation += pThis->m248_rotationSpeed;
+    pThis->m254_rotation.m0_X = pThis->m254_rotation.m0_X.asS32() & 0xFFFFFFF;
+    pThis->m254_rotation.m4_Y = pThis->m254_rotation.m4_Y.asS32() & 0xFFFFFFF;
+    pThis->m254_rotation.m8_Z = pThis->m254_rotation.m8_Z.asS32() & 0xFFFFFFF;
+    pThis->m23C_rotationAccel = sVec3_FP(0, 0, 0);
+}
+
 // 0605b670
 static void BTL_X0_attackSubPart_lightningPath(sBTL_X0_AttackSubPart* pThis)
 {
-    Unimplemented();
+    sBTL_X0_AttackSubTask* pParent = pThis->m154_parentAttackTask;
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    sVec3_FP& dragonPosition = gBattleManager->m10_battleOverlay->m18_dragon->m8_position;
+    sSaturnPtr pathTable = g_BTL_X0->getSaturnPtr(0x060b71c4) + pParent->m66_partOrder[pThis->m300_partIndex] * 4 + pParent->mB0_value * 0x10;
+    sVec3_FP start;
+    sVec3_FP end;
+
+    switch (pThis->mFC_state)
+    {
+    case 0:
+        pThis->m2A4_targetPosition = pParent->m8_positions[readSaturnS8(pathTable)];
+        pThis->m2BC_pathPoints[0] = pThis->m2A4_targetPosition;
+        pThis->m2B0_lookAtTarget = dragonPosition;
+        pThis->m2A4_targetPosition += dragonPosition;
+        pThis->m302_pathIndex = 0;
+        pThis->m2F2_subState = 0;
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 1:
+        BTL_X0_attackSubPart_moveAlongPath(pThis, (pThis->m302_pathIndex == 0) ? 0x666 : 0x1999);
+        if (pThis->m302_pathIndex != 0)
+        {
+            start = pThis->m2BC_pathPoints[pThis->m302_pathIndex - 1] + dragonPosition;
+            BTL_X0_drawLightningSegment(&start, &pThis->m278_position, 0xBF20, 0xBF20, 2);
+            for (s32 i = 0; i < pThis->m302_pathIndex - 1; i++)
+            {
+                start = pThis->m2BC_pathPoints[i] + dragonPosition;
+                end = pThis->m2BC_pathPoints[i + 1] + dragonPosition;
+                BTL_X0_drawLightningSegment(&start, &end, 0xBF20, 0xBF20, 2);
+            }
+        }
+        return;
+    case 2:
+        pThis->m302_pathIndex++;
+        if (pThis->m302_pathIndex < 4)
+        {
+            pThis->m2A4_targetPosition = pParent->m8_positions[readSaturnS8(pathTable + pThis->m302_pathIndex)];
+            pThis->m2BC_pathPoints[pThis->m302_pathIndex] = pThis->m2A4_targetPosition;
+            pThis->m2B0_lookAtTarget = dragonPosition;
+            pThis->m2A4_targetPosition += dragonPosition;
+            pThis->m278_position += pEngine->m1A0_battleAutoScrollDelta;
+            pThis->m2F2_subState = 0;
+            pThis->mFC_state = 1;
+            for (s32 i = 0; i < pThis->m302_pathIndex - 1; i++)
+            {
+                start = pThis->m2BC_pathPoints[i] + dragonPosition;
+                end = pThis->m2BC_pathPoints[i + 1] + dragonPosition;
+                BTL_X0_drawLightningSegment(&start, &end, 0xBF20, 0xBF20, 2);
+            }
+            return;
+        }
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 3:
+        pThis->m2A4_targetPosition = readSaturnVec3(g_BTL_X0->getSaturnPtr(0x060b739c) + (s8)(pThis->m300_partIndex * 0xC)) + pEngine->mC_battleCenter;
+        pThis->m2B0_lookAtTarget.m0_X = pThis->m2A4_targetPosition.m0_X;
+        pThis->m2B0_lookAtTarget.m4_Y = pThis->m2A4_targetPosition.m4_Y;
+        pThis->m2B0_lookAtTarget.m8_Z = pThis->m2A4_targetPosition.m8_Z - 0x64000;
+        pThis->m2F8_timer = 0x5A;
+        pThis->mFC_state++;
+        [[fallthrough]];
+    case 4:
+        BTL_X0_attackSubPart_moveToTarget(pThis, 0x28F, 0x3333);
+        if ((pThis->m300_partIndex == 1) && (pThis->m2F8_timer == 0x37))
+        {
+            BTL_X0_createLightningStorm(pParent, sVec3_FP(pParent->m50_rotX, pParent->m54_rotY, pParent->m58_rotZ));
+        }
+        if (pThis->m2F8_timer > 0x1D)
+        {
+            for (s32 i = 0; i < 3; i++)
+            {
+                start = pThis->m2BC_pathPoints[i] + dragonPosition;
+                end = pThis->m2BC_pathPoints[i + 1] + dragonPosition;
+                BTL_X0_drawLightningSegment(&start, &end, 0xBF20, 0xBF20, 2);
+            }
+        }
+        [[fallthrough]];
+    case 5:
+        BTL_X0_attackSubPart_moveTowardTarget(pThis, &dragonPosition);
+        break;
+    default:
+        break;
+    }
 }
 
 // 0605ae48

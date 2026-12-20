@@ -31,8 +31,7 @@ struct sHomingLaserRootTask : public s_workAreaTemplateWithCopy<sHomingLaserRoot
 struct sHomingLaserTask : public s_workAreaTemplateWithArgWithCopy<sHomingLaserTask, sHomingLaserRootTask::sHomingLaserRootTask_sub*>
 {
     sVec3_FP m10_laserPosition;
-    sVec3_FP m1C;
-    fixedPoint m24;
+    sVec3_FP m1C_rotation; // only Z (spin) is ever written
     fixedPoint m30;
     sVec3_FP m34_laserDelta;
     sVec3_FP m40;

@@ -375,6 +375,7 @@ void sBaldorSubTask0_draw(sBaldorSubTask* pThis)
 
 void sBaldorSubTask0_update(sBaldorSubTask* pThis);
 
+// BTL_A3::06068ea0
 void sBaldorSubTask0_update1(sBaldorSubTask* pThis)
 {
     if (pThis->m84_pTargetable == nullptr)
@@ -450,6 +451,7 @@ void sBaldorSubTask0_update1(sBaldorSubTask* pThis)
                     pThis->mAF += 1;
                     pThis->m98 |= 1;
                     pThis->m_DrawMethod = sBaldorSubTask0_draw;
+                    return;
                 }
                 pThis->m84_pTargetable->m50_flags &= ~0x20000;
                 pThis->mAF = 0;

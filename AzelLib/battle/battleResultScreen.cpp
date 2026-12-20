@@ -244,7 +244,7 @@ void battleResultScreen_update(sBattleResultScreen* pThis)
             mainGameState.gameStats.m7C_overallRating += globalRatingModyfier[pThis->m80_battleRating];
         }
 
-        pBattleEngine->m474_XPReceivedFromBattle = fixedPoint::toInteger(MTH_Mul(ratingXPModifyer[pThis->m80_battleRating], fixedPoint::fromInteger(pBattleEngine->m474_XPReceivedFromBattle)));
+        pBattleEngine->m474_XPReceivedFromBattle = (s16)((u32)(MTH_Mul(ratingXPModifyer[pThis->m80_battleRating], fixedPoint::fromInteger(pBattleEngine->m474_XPReceivedFromBattle)).asS32() + 0x8000) >> 16);
 
         if (mainGameState.gameStats.m20_XP + pBattleEngine->m474_XPReceivedFromBattle < 100000000)
         {
@@ -271,7 +271,7 @@ void battleResultScreen_update(sBattleResultScreen* pThis)
 
         pGrid->m134_desiredCameraPosition[2] = resultScreenCameraPositionPerDragonLevel[mainGameState.gameStats.m1_dragonLevel];
         pGrid->m1BC_cameraRotationStep[0] = -0x1555555;
-        pGrid->m1BC_cameraRotationStep[2] = 0xaaaaaa;
+        pGrid->m1BC_cameraRotationStep[1] = 0xaaaaaa;
         break;
     case 1:
         if (pThis->m4 == 0x27)

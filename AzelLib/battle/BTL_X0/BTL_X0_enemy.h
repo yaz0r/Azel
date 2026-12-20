@@ -82,7 +82,8 @@ struct sBTL_X0_EnemyModel : public s_workAreaTemplateWithCopy<sBTL_X0_EnemyModel
     p_workArea m314_attackSubTask;
     fixedPoint m318_animInterp;
     fixedPoint m31C_animInterpSpeed;
-    u8 m320_pad[4];
+    s16 m320_partTimer8;
+    s16 m322_partTimer19;
     // size 0x324
 };
 

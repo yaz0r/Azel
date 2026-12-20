@@ -142,10 +142,98 @@ void formationTriggerAttackFollowup(sEntityGroup* pGroup, s8 attackType)
 // (shared across BTL_X0 / BTL_A7_2 etc.) - delegates to
 // formationCreateIntroEffectImpl with flag = 0, matching every known call site.
 
-// 0609b9a0
+struct sFormationTransitionTask : public s_workAreaTemplate<sFormationTransitionTask>
+{
+    s32 m0_dragonYDelta;
+    s32 m4_dragonYTarget;
+    s32 m8_enemyAltitudeDelta;
+    s32 mC_enemyAltitudeTarget;
+    std::array<s32, 4> m10_speedDelta;
+    std::array<s32, 4> m20_speedTarget;
+    s32 m30_centerYDelta;
+    s32 m34_centerYTarget;
+    fixedPoint m38_remaining;
+    fixedPoint m3C_step;
+    // size 0x40
+};
+
+// 0609bb4c (BTL_A7_2)
+static void formationTransitionTask_update(sFormationTransitionTask* pThis)
+{
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    pThis->m38_remaining -= pThis->m3C_step;
+    if (pThis->m38_remaining < 0)
+    {
+        pThis->m38_remaining = 0;
+        pThis->getTask()->markFinished();
+    }
+    pEngine->m104_dragonPosition.m4_Y = pThis->m4_dragonYTarget - MTH_Mul(pThis->m38_remaining, pThis->m0_dragonYDelta);
+    pEngine->m270_enemyAltitude.m4_Y = pThis->mC_enemyAltitudeTarget - MTH_Mul(pThis->m38_remaining, pThis->m8_enemyAltitudeDelta);
+    pEngine->m234.m4_Y = pThis->m34_centerYTarget - MTH_Mul(pThis->m38_remaining, pThis->m30_centerYDelta);
+    for (int i = 0; i < 4; i++)
+    {
+        pEngine->m45C_perQuadrantDragonSpeed[i] = pThis->m20_speedTarget[i] - MTH_Mul(pThis->m38_remaining, pThis->m10_speedDelta[i]);
+    }
+
+    if (gBattleManager->m10_battleOverlay->m10_inBattleDebug->mFlags[0x1A] != 0)
+    {
+        vdp2DebugPrintSetPosition(1, 0x13);
+        vdp2PrintfSmallFont("%3d", pEngine->m104_dragonPosition.m4_Y.asS32() >> 0xC);
+        vdp2DebugPrintSetPosition(5, 0x13);
+        vdp2PrintfSmallFont("%3d", pThis->m4_dragonYTarget >> 0xC);
+        vdp2DebugPrintSetPosition(5, 0x13);
+        vdp2PrintfSmallFont("%3d", pThis->m0_dragonYDelta >> 0xC);
+        vdp2DebugPrintSetPosition(0xE, 0x13);
+        vdp2PrintfSmallFont("%3d", MTH_Mul(pThis->m38_remaining, pThis->m0_dragonYDelta).asS32() >> 0xC);
+        vdp2DebugPrintSetPosition(1, 0x14);
+        vdp2PrintfSmallFont("%3d", pEngine->m270_enemyAltitude.m4_Y.asS32() >> 0xC);
+        vdp2DebugPrintSetPosition(5, 0x14);
+        vdp2PrintfSmallFont("%3d", pThis->mC_enemyAltitudeTarget >> 0xC);
+        vdp2DebugPrintSetPosition(9, 0x14);
+        vdp2PrintfSmallFont("%3d", pThis->m8_enemyAltitudeDelta >> 0xC);
+        vdp2DebugPrintSetPosition(0xE, 0x14);
+        vdp2PrintfSmallFont("%3d", MTH_Mul(pThis->m38_remaining, pThis->m8_enemyAltitudeDelta).asS32() >> 0xC);
+        vdp2DebugPrintSetPosition(1, 0x15);
+        vdp2PrintfSmallFont("%3d", pEngine->m234.m4_Y.asS32() >> 0xC);
+        vdp2DebugPrintSetPosition(5, 0x15);
+        vdp2PrintfSmallFont("%3d", pThis->m34_centerYTarget >> 0xC);
+        vdp2DebugPrintSetPosition(9, 0x15);
+        vdp2PrintfSmallFont("%3d", pThis->m30_centerYDelta >> 0xC);
+        vdp2DebugPrintSetPosition(0xE, 0x15);
+        vdp2PrintfSmallFont("%3d", MTH_Mul(pThis->m38_remaining, pThis->m30_centerYDelta).asS32() >> 0xC);
+    }
+}
+
+// 0609b9a0 (BTL_A7_2)
 void formationCreateTransitionTask(sFormationTaskBase* pThis, sSaturnPtr data)
 {
-    Unimplemented();
+    static const sFormationTransitionTask::TypedTaskDefinition definition = {
+        nullptr,
+        &formationTransitionTask_update,
+        nullptr,
+        nullptr,
+    };
+    sFormationTransitionTask* pTask = createSubTask<sFormationTransitionTask>(pThis, &definition);
+    if (pTask == nullptr)
+        return;
+
+    s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
+    u8 quadrant = pEngine->m22C_dragonCurrentQuadrant;
+    pTask->m4_dragonYTarget = readSaturnS32(data + 0x10 + quadrant * 4);
+    pTask->m0_dragonYDelta = pTask->m4_dragonYTarget - pEngine->m104_dragonPosition.m4_Y.asS32();
+    pTask->mC_enemyAltitudeTarget = readSaturnS32(data + quadrant * 4);
+    pTask->m8_enemyAltitudeDelta = pTask->mC_enemyAltitudeTarget - pEngine->m270_enemyAltitude.m4_Y.asS32();
+    for (int i = 0; i < 4; i++)
+    {
+        pTask->m20_speedTarget[i] = readSaturnS32(data + 0x20 + i * 4);
+        pTask->m10_speedDelta[i] = pTask->m20_speedTarget[i] - pEngine->m45C_perQuadrantDragonSpeed[i].asS32();
+        pEngine->m364_perQuadrantDragonAltitude[i] = readSaturnS32(data + 0x10 + i * 4);
+        pEngine->m374_perQuadrantEnemyAltitude[i] = readSaturnS32(data + i * 4);
+    }
+    pTask->m34_centerYTarget = readSaturnS32(data + 0x30);
+    pTask->m30_centerYDelta = pTask->m34_centerYTarget - pEngine->m234.m4_Y.asS32();
+    pTask->m38_remaining = 0x10000;
+    pTask->m3C_step = FP_Div(0x10000, readSaturnS32(data + 0x34) * 0x10000);
 }
 
 // 060698ea

@@ -33,6 +33,7 @@ typedef void (*formationUpdateCallback)(sFormationTaskBase*);
 
 struct sFormationTaskBase : public s_workAreaTemplateWithCopy<sFormationTaskBase>
 {
+    u32 m14_phaseFlags;
     s16 m20;
     s16 m22;
     s16 m24_counter1;

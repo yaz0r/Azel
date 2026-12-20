@@ -596,9 +596,45 @@ void updateAnimationMatricesSub2(s3DModelAnimData* r4)
     r14->m24_rootDelta[2] = 0;
 }
 
+// 06009810
+void applyBoneRotation(s3DModelAnimData* pAnimData, s_runtimeAnimData* entry)
+{
+    s32 boneIndex = entry->dataSource->count;
+    sMatrix4x3& boneMatrix = (*pAnimData->m4_boneMatrices)[boneIndex];
+    rotateMatrixYXZ(&entry->m_vec_18, &boneMatrix);
+}
+
+// 06009a76
+void updateAnimationMatricesSub3Sub1(s3DModelAnimData* pAnimData, s_runtimeAnimData*& curEntry, sVec3_FP& prevVec18, sVec3_FP& accumDelta, int count)
+{
+    for (; count != 0; count--)
+    {
+        updateAnimationMatricesSub2Sub1(curEntry, curEntry->m_vec_18, prevVec18);
+        curEntry->m0_root -= accumDelta;
+        curEntry->m0_root += curEntry->m24_rootDelta;
+        updateAnimationMatricesSub2Sub2(curEntry);
+        updateAnimationMatricesSub2Sub3(curEntry);
+        applyBoneRotation(pAnimData, curEntry);
+        accumDelta += curEntry->m24_rootDelta;
+        curEntry->m24_rootDelta[0] = 0;
+        curEntry->m24_rootDelta[1] = 0;
+        curEntry->m24_rootDelta[2] = 0;
+        prevVec18 = curEntry->m_vec_18;
+        curEntry++;
+    }
+}
+
+// 06009b32
 void updateAnimationMatricesSub3(s3DModelAnimData* r4)
 {
-    PDS_unimplemented("updateAnimationMatricesSub3");
+    s_runtimeAnimData* entries = r4->m8_runtimeAnimData;
+    s_runtimeAnimData* curEntry = &entries[1];
+    sVec3_FP prevVec18 = entries[0].m_vec_18;
+    updateAnimationMatricesSub3Sub1(r4, curEntry, prevVec18, entries[0].m0_root, (s8)r4->count0);
+    prevVec18 = entries[0].m_vec_18;
+    updateAnimationMatricesSub3Sub1(r4, curEntry, prevVec18, entries[0].m0_root, (s8)r4->count1);
+    prevVec18 = entries[0].m_vec_18;
+    updateAnimationMatricesSub3Sub1(r4, curEntry, prevVec18, entries[0].m0_root, (s8)r4->count2);
 }
 
 void updateAnimationMatrices(s3DModelAnimData* r4, s_3dModel* r5)

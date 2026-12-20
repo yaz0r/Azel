@@ -14,7 +14,10 @@ struct sBTL_A7_2_FormationTask : public s_workAreaTemplateWithArgAndBase<sBTL_A7
     s8 m185_stateStep;
     u8 m186_pad9[2];
     p_workArea m188_introTask;
-    u8 m18C_pad10[4];
+    s8 m18C_attack2Count;
+    s8 m18D_moveToggle;
+    s8 m18E_attack7Count;
+    s8 m18F_moveCount;
     sVec3_FP m190_targetPosition;
     // size 0x19C
 };

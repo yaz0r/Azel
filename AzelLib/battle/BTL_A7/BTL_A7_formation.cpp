@@ -98,7 +98,7 @@ static void BTL_A7_handleEnemyTurn(sBTL_A7_FormationTask* pThis)
 
 done:
     pEngine->m3CC->m8 = 0;
-    *(s16*)pEngine->m3CC = 0;
+    pEngine->m3CC->m0 = 0;
 }
 
 // 06057AAC
@@ -141,7 +141,7 @@ static void BTL_A7_formationTask_Update(sBTL_A7_FormationTask* pThis)
             pThis->m20 = 0;
             pEngine->m188_flags.m100_attackAnimationFinished = 1;
             pEngine->m3CC->m8 = 0;
-            *(s16*)pEngine->m3CC = 0;
+            pEngine->m3CC->m0 = 0;
             battleEngine_FlagQuadrantBitForSafety(0);
             battleEngine_FlagQuadrantBitForSafety(4);
             battleEngine_FlagQuadrantBitForDanger(0);
@@ -194,7 +194,7 @@ static void BTL_A7_formationTask_Update(sBTL_A7_FormationTask* pThis)
             pThis->m28_state = 3;
             pEngine->m3CC->m2 = 0x21;
             pEngine->m3CC->m8 = 0;
-            *(s16*)pEngine->m3CC = 0;
+            pEngine->m3CC->m0 = 0;
         }
         break;
     }

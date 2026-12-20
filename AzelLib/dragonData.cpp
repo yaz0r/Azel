@@ -13,11 +13,6 @@ sHotpointBundle* readRiderDefinitionSub(sSaturnPtr ptrEA); // TODO cleanup
 s_fileBundle* gDragonModel = nullptr;
 u8 gDragonVram[0x4000];
 
-struct sDragonAnimDataSub
-{
-    s32 count;
-    sDragonAnimDataSubRanges* m_data;
-};
 
 struct sDragonAnimData
 {

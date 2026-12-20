@@ -4648,30 +4648,32 @@ void battleEngine_updateBattleMode_4_useBerserk(s_battleEngine* pThis)
     }
 }
 
+// BTL_A3::06066350
 void battleEngine_updateBattleMode_3_shootEnemyWithHomingLaserSub0(s_battleEngine* pThis, sVec3_FP* param_2)
 {
     param_2->zeroize();
 
-    switch (gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant)
+    u8 quadrant = gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant;
+    switch (quadrant)
     {
     case 0:
-        (*param_2)[2] = -pThis->m45C_perQuadrantDragonSpeed[gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant] / 4;
-        (*param_2)[0] = pThis->m45C_perQuadrantDragonSpeed[gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant] / 4;
+        param_2->m8_Z = pThis->m45C_perQuadrantDragonSpeed[quadrant].asS32() >> 2;
+        param_2->m0_X = -(pThis->m45C_perQuadrantDragonSpeed[quadrant].asS32() >> 2);
         break;
     case 1:
-        (*param_2)[0] = pThis->m45C_perQuadrantDragonSpeed[gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant] / 4;
-        (*param_2)[2] = -pThis->m45C_perQuadrantDragonSpeed[gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant] / 4;
+        param_2->m0_X = pThis->m45C_perQuadrantDragonSpeed[quadrant].asS32() >> 2;
+        param_2->m8_Z = -(pThis->m45C_perQuadrantDragonSpeed[quadrant].asS32() >> 2);
         break;
     case 2:
-        (*param_2)[2] = pThis->m45C_perQuadrantDragonSpeed[gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant] / 4;
-        (*param_2)[0] = -pThis->m45C_perQuadrantDragonSpeed[gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant] / 4;
+        param_2->m8_Z = -(pThis->m45C_perQuadrantDragonSpeed[quadrant].asS32() >> 2);
+        param_2->m0_X = pThis->m45C_perQuadrantDragonSpeed[quadrant].asS32() >> 2;
         break;
     case 3:
-        (*param_2)[0] = -pThis->m45C_perQuadrantDragonSpeed[gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant] / 4;
-        (*param_2)[2] = -pThis->m45C_perQuadrantDragonSpeed[gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant] / 4;
+        param_2->m0_X = -(pThis->m45C_perQuadrantDragonSpeed[quadrant].asS32() >> 2);
+        param_2->m8_Z = -(pThis->m45C_perQuadrantDragonSpeed[quadrant].asS32() >> 2);
         break;
     default:
-        assert(0);
+        break;
     }
 }
 

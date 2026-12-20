@@ -14,11 +14,6 @@ void initDragonForTown(sTownDragon* pThis); // TODO: Cleanup
 void updateTownDragon(sTownDragon* pThis); // TODO: cleanup
 bool reinitModel(s_3dModel* pModel, struct sHotpointBundle* param2); // TODO: cleanup
 
-struct sDragonAnimDataSub
-{
-    s32 count;
-    sDragonAnimDataSubRanges* m_data;
-};
 
 struct sCampDragon_F8 {
     u8 m0_boneIndex;
@@ -1229,12 +1224,8 @@ void updateAnimationMatricesSub2Sub1(s_runtimeAnimData* r4, sVec3_FP& r5, sVec3_
 void updateAnimationMatricesSub2Sub2(s_runtimeAnimData* r4);
 void updateAnimationMatricesSub2Sub3(s_runtimeAnimData* r4);
 
-// 06009810
-static void applyBoneRotation(s3DModelAnimData* pAnimData, s_runtimeAnimData* entry) {
-    s32 boneIndex = entry->dataSource->count;
-    sMatrix4x3& boneMatrix = (*pAnimData->m4_boneMatrices)[boneIndex];
-    rotateMatrixYXZ(&entry->m_vec_18, &boneMatrix);
-}
+void applyBoneRotation(s3DModelAnimData* pAnimData, s_runtimeAnimData* entry);
+void updateAnimationMatricesSub3Sub1(s3DModelAnimData* pAnimData, s_runtimeAnimData*& curEntry, sVec3_FP& prevVec18, sVec3_FP& accumDelta, int count);
 
 // 06054320
 static void applyBoneChainRotations(s3DModelAnimData* pAnimData, s_runtimeAnimData*& curEntry, int count) {
@@ -1243,25 +1234,6 @@ static void applyBoneChainRotations(s3DModelAnimData* pAnimData, s_runtimeAnimDa
         curEntry->m24_rootDelta.m0_X = 0;
         curEntry->m24_rootDelta.m4_Y = 0;
         curEntry->m24_rootDelta.m8_Z = 0;
-        curEntry++;
-    }
-}
-
-// updateAnimationMatricesSub3Sub1
-static void updateBoneChainDynamics(s3DModelAnimData* pAnimData, s_runtimeAnimData*& curEntry,
-                                     sVec3_FP& prevVec18, sVec3_FP& accumDelta, int count) {
-    for (int i = 0; i < count; i++) {
-        updateAnimationMatricesSub2Sub1(curEntry, curEntry->m_vec_18, prevVec18);
-        curEntry->m0_root -= accumDelta;
-        curEntry->m0_root += curEntry->m24_rootDelta;
-        updateAnimationMatricesSub2Sub2(curEntry);
-        updateAnimationMatricesSub2Sub3(curEntry);
-        applyBoneRotation(pAnimData, curEntry);
-        accumDelta += curEntry->m24_rootDelta;
-        curEntry->m24_rootDelta.m0_X = 0;
-        curEntry->m24_rootDelta.m4_Y = 0;
-        curEntry->m24_rootDelta.m8_Z = 0;
-        prevVec18 = curEntry->m_vec_18;
         curEntry++;
     }
 }
@@ -1275,10 +1247,10 @@ void sCampDragon_applyBoneChainMatrices(s3DModelAnimData* pAnimData) {
 
     // Both chains use entries[0].m0_root as the accumulator (modified in place)
     sVec3_FP prevVec18 = entries[0].m_vec_18;
-    updateBoneChainDynamics(pAnimData, curEntry, prevVec18, entries[0].m0_root, (s8)pAnimData->count1);
+    updateAnimationMatricesSub3Sub1(pAnimData, curEntry, prevVec18, entries[0].m0_root, (s8)pAnimData->count1);
 
     prevVec18 = entries[0].m_vec_18;
-    updateBoneChainDynamics(pAnimData, curEntry, prevVec18, entries[0].m0_root, (s8)pAnimData->count2);
+    updateAnimationMatricesSub3Sub1(pAnimData, curEntry, prevVec18, entries[0].m0_root, (s8)pAnimData->count2);
 }
 
 // 06054a3c

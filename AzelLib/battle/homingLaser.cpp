@@ -122,13 +122,13 @@ void sHomingLaserTask_Init(sHomingLaserTask* pThis, sHomingLaserRootTask::sHomin
 
     pThis->m30 = performModulo2(0x5b05b0, randomNumber()) - 0x2D82D8;
     computeLookAt(local_18, pThis->m94);
-    pThis->m24 = readSaturnFP(g_BTL_GenericData->getSaturnPtr(0x60AD510) + pThis->m80_laserIndexInGroup * 4);
+    pThis->m1C_rotation.m8_Z = readSaturnFP(g_BTL_GenericData->getSaturnPtr(0x60AD510) + pThis->m80_laserIndexInGroup * 4);
 
     pushCurrentMatrix();
     translateCurrentMatrix(pThis->m10_laserPosition);
     rotateCurrentMatrixShiftedY(-pThis->m94[1]);
     rotateCurrentMatrixShiftedX(-pThis->m94[0]);
-    rotateCurrentMatrixShiftedZ(pThis->m24);
+    rotateCurrentMatrixShiftedZ(pThis->m1C_rotation.m8_Z);
     sVec3_FP sStack36;
     transformAndAddVecByCurrentMatrix(&pThis->m4C, &sStack36);
     transformAndAddVec(sStack36, pThis->m40, cameraProperties2.m28[0]);
@@ -272,7 +272,7 @@ void sHomingLaserTask_Update(sHomingLaserTask* pThis)
                 pushCurrentMatrix();
                 translateCurrentMatrix(pThis->m10_laserPosition);
                 sVec3_FP local_40 = MTH_Mul(pThis->m5C_laserArc[0], pThis->m40);
-                rotateCurrentMatrixYXZ(pThis->m1C);
+                rotateCurrentMatrixYXZ(pThis->m1C_rotation);
 
                 sVec3_FP sStack52;
                 transformAndAddVecByCurrentMatrix(&local_40, &sStack52);
@@ -335,7 +335,7 @@ void sHomingLaserTask_Update(sHomingLaserTask* pThis)
         break;
     }
 
-    pThis->m24 += pThis->m30;
+    pThis->m1C_rotation.m8_Z += pThis->m30;
     pThis->m68++;
     if (pThis->mF0.m8 <= pThis->mF0.m4_numLaserNodes - 1)
     {

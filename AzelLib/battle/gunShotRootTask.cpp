@@ -531,6 +531,7 @@ void sGunShotTask_Draw(sGunShotTask* pThis)
     }
 }
 
+// BTL_A3::060a219e
 void sGunShotRootTask_Update(sGunShotRootTask* pThis)
 {
     if (pThis->mDC)
@@ -548,6 +549,7 @@ void sGunShotRootTask_Update(sGunShotRootTask* pThis)
         gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m100_attackAnimationFinished = 1;
 
         pThis->getTask()->markFinished();
+        return;
     }
 
     if (pThis->mD6_shotDelay-- > 0)

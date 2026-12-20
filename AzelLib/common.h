@@ -752,6 +752,12 @@ struct sDragonAnimDataSubRanges
     sVec3_FP m_min;
 };
 
+struct sDragonAnimDataSub
+{
+    s32 count;
+    sDragonAnimDataSubRanges* m_data;
+};
+
 struct s_runtimeAnimData
 {
     sVec3_FP m0_root; // 0

@@ -34,22 +34,13 @@ static void BTL_A7_2_formationStartBattleIntro(sBTL_A7_2_FormationTask* pThis)
     }
 }
 
-// 0609b2b8
-static void formationInitSub(sBTL_A7_2_FormationTask* pThis)
-{
-    battleEngine_enableAttackCamera();
-    battleEngine_setDesiredCameraPositionPointer(&pThis->mC0_position2);
-    battleEngine_setCurrentCameraPositionPointer(&pThis->mA8_position);
-    battleEngine_resetCameraInterpolation();
-}
-
 // 06054C82 - main enemy turn callback (quadrant-based attack selection)
 static void BTL_A7_2_handleEnemyTurn(sFormationTaskBase* pBase)
 {
     sBTL_A7_2_FormationTask* pThis = static_cast<sBTL_A7_2_FormationTask*>(pBase);
     s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
     pEngine->m3CC->m8 = 0;
-    *(s16*)pEngine->m3CC = 0;
+    pEngine->m3CC->m0 = 0;
 
     s8 quadrant = pEngine->m22C_dragonCurrentQuadrant;
 
@@ -204,6 +195,239 @@ static void BTL_A7_2_handleEnemyTurn(sFormationTaskBase* pBase)
     pThis->m28_state = 0;
 }
 
+// 060551c6
+static s32 BTL_A7_2_checkFlagshipFormSwitch(sBTL_A7_2_FormationTask* pThis)
+{
+    u16 danger;
+    if (formationCheckEntityFlag(&pThis->mE0_entityGroup, 0xC) == 1)
+    {
+        if ((pThis->m14_phaseFlags & 2) == 0)
+            return 0;
+        pThis->m14_phaseFlags &= ~2;
+        formationTriggerAttackFollowup(&pThis->mE0_entityGroup, 0xC);
+        formationTriggerAttack(&pThis->mE0_entityGroup, 0xD);
+        pThis->m184_updateState = 6;
+        pThis->m28_state = 0;
+        gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m8 = 0;
+        gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m0 = 0;
+        formationTriggerAttack(&pThis->mE0_entityGroup, 6);
+        battleEngine_FlagQuadrantBitForSafety(0);
+        battleEngine_FlagQuadrantBitForDanger(0);
+        danger = 1;
+    }
+    else
+    {
+        if ((pThis->m14_phaseFlags & 4) == 0)
+            return 0;
+        pThis->m14_phaseFlags &= ~4;
+        formationTriggerAttack(&pThis->mE0_entityGroup, 0xC);
+        formationTriggerAttack(&pThis->mE0_entityGroup, 0xE);
+        pThis->m184_updateState = 5;
+        pThis->m28_state = 0;
+        gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m8 = 0;
+        gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m0 = 0;
+        formationTriggerAttack(&pThis->mE0_entityGroup, 5);
+        battleEngine_FlagQuadrantBitForSafety(10);
+        danger = 5;
+    }
+    battleEngine_FlagQuadrantBitForDanger(danger);
+    return 1;
+}
+
+// 060552e2
+static void BTL_A7_2_flagshipAttack7(sBTL_A7_2_FormationTask* pThis)
+{
+    pThis->mCC_attackType = 7;
+    pThis->mCD_displayMode = 1;
+    pThis->mD0_attackNameIndex = 2;
+    pThis->mCE_attackDuration = 0x69;
+    pThis->mD4_attackFlag = 0;
+    battleEngine_FlagQuadrantBitForSafety(0);
+    battleEngine_FlagQuadrantBitForDanger(1);
+    battleEngine_FlagQuadrantBitForAttack(1);
+    battleEngine_PlayAttackCamera(7);
+    pThis->m28_state = 2;
+}
+
+// 06055344
+static void BTL_A7_2_flagshipAttack7WithCamera(sBTL_A7_2_FormationTask* pThis)
+{
+    pThis->mCC_attackType = 7;
+    pThis->mCD_displayMode = 1;
+    pThis->mD0_attackNameIndex = 2;
+    pThis->mCE_attackDuration = 0x69;
+    pThis->mD4_attackFlag = 0;
+    pThis->m28_state = 2;
+    battleEngine_FlagQuadrantBitForSafety(0);
+    battleEngine_FlagQuadrantBitForDanger(1);
+    battleEngine_FlagQuadrantBitForAttack(1);
+    pThis->m18E_attack7Count++;
+    if (pThis->m18E_attack7Count > 1)
+    {
+        pThis->m18E_attack7Count = 0;
+        pThis->m14_phaseFlags |= 4;
+    }
+    pThis->m18C_attack2Count = 0;
+    gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m8 = 0;
+    gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m0 = 0;
+    battleEngine_SetBattleMode(eBattleModes::m7);
+    pThis->mC0_position2 = pThis->m2C_posBlock.m0_position;
+    pThis->mC0_position2.m8_Z += 0x5A000;
+    pThis->mA8_position = pThis->m2C_posBlock.m0_position;
+    if ((randomNumber() & 1) == 0)
+        pThis->mA8_position.m0_X += 0x3C000;
+    else
+        pThis->mA8_position.m0_X -= 0x3C000;
+    pThis->mA8_position.m4_Y -= 0x14000;
+    pThis->mA8_position.m8_Z -= 0x1E000;
+    formationEnableAttackCamera(pThis);
+}
+
+// 06055464
+static void BTL_A7_2_flagshipAttack8(sBTL_A7_2_FormationTask* pThis)
+{
+    pThis->mCC_attackType = 8;
+    pThis->mCD_displayMode = 1;
+    pThis->mD0_attackNameIndex = 3;
+    pThis->mCE_attackDuration = 0x48;
+    pThis->mD4_attackFlag = 0;
+    battleEngine_FlagQuadrantBitForDanger(0);
+    battleEngine_FlagQuadrantBitForSafety(1);
+    pThis->m28_state = 2;
+    battleEngine_SetBattleMode(eBattleModes::m7);
+    pThis->mC0_position2 = pThis->m2C_posBlock.m0_position;
+    pThis->mA8_position = pThis->m2C_posBlock.m0_position;
+    if ((randomNumber() & 1) == 0)
+        pThis->mA8_position.m0_X += 0x32000;
+    else
+        pThis->mA8_position.m0_X -= 0x32000;
+    pThis->mA8_position.m4_Y -= 0xA000;
+    pThis->mA8_position.m8_Z += 0x50000;
+    formationEnableAttackCamera(pThis);
+}
+
+// 06055500
+static void BTL_A7_2_flagshipMoveDragon(sBTL_A7_2_FormationTask* pThis)
+{
+    switch (gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant)
+    {
+    case 1:
+        battleEngine_initiateEnemyMoveDragon(1, 0x4B);
+        break;
+    case 2:
+        battleEngine_initiateEnemyMoveDragon(3, 0x4B);
+        break;
+    case 3:
+        battleEngine_initiateEnemyMoveDragon(2, 0x4B);
+        break;
+    default:
+        break;
+    }
+    pThis->m28_state = 0;
+}
+
+// 06055580
+static void BTL_A7_2_flagshipAttack2(sBTL_A7_2_FormationTask* pThis)
+{
+    pThis->mCC_attackType = 2;
+    pThis->mCD_displayMode = 1;
+    pThis->mD0_attackNameIndex = 1;
+    pThis->mCE_attackDuration = 0x60;
+    pThis->mD4_attackFlag = 0;
+    battleEngine_FlagQuadrantBitForAttack(shiftLeft32(1, gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant));
+    battleEngine_PlayAttackCamera(7);
+    pThis->m28_state = 2;
+}
+
+// 06054f30
+static void BTL_A7_2_handleFlagshipTurn(sFormationTaskBase* pBase)
+{
+    sBTL_A7_2_FormationTask* pThis = static_cast<sBTL_A7_2_FormationTask*>(pBase);
+    gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m8 = 0;
+    gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m0 = 0;
+    if (BTL_A7_2_checkFlagshipFormSwitch(pThis) == 1)
+    {
+        formationTriggerAttackFollowup(&pThis->mE0_entityGroup, 0xB);
+        return;
+    }
+
+    switch (gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant)
+    {
+    case 0:
+        if (formationCheckEntityFlag(&pThis->mE0_entityGroup, 0xB) == 1)
+            BTL_A7_2_flagshipAttack7(pThis);
+        else
+            BTL_A7_2_flagshipAttack8(pThis);
+        break;
+    case 1:
+    case 2:
+    case 3:
+        if (formationCheckEntityFlag(&pThis->mE0_entityGroup, 0xB) != 1)
+        {
+            if (pThis->m18C_attack2Count < 2)
+            {
+                pThis->m18C_attack2Count++;
+                BTL_A7_2_flagshipAttack2(pThis);
+            }
+            else
+            {
+                BTL_A7_2_flagshipAttack8(pThis);
+            }
+        }
+        else if (pThis->m18D_moveToggle != 0)
+        {
+            pThis->m18D_moveToggle = 0;
+            BTL_A7_2_flagshipAttack7WithCamera(pThis);
+        }
+        else
+        {
+            pThis->m18D_moveToggle++;
+            BTL_A7_2_flagshipMoveDragon(pThis);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+// 0605503c
+static void BTL_A7_2_handleFlagshipTurnAlt(sFormationTaskBase* pBase)
+{
+    sBTL_A7_2_FormationTask* pThis = static_cast<sBTL_A7_2_FormationTask*>(pBase);
+    gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m8 = 0;
+    gBattleManager->m10_battleOverlay->m4_battleEngine->m3CC->m0 = 0;
+    if (BTL_A7_2_checkFlagshipFormSwitch(pThis) == 1)
+        return;
+
+    s8 quadrant = gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant;
+    if ((quadrant == 0) || (quadrant == 2))
+    {
+        battleEngine_initiateEnemyMoveDragon(((randomNumber() & 1) == 0) ? 1 : 2, 0x4B);
+        pThis->m18F_moveCount++;
+        if (pThis->m18F_moveCount > 1)
+        {
+            pThis->m18F_moveCount = 0;
+            pThis->m14_phaseFlags |= 2;
+        }
+        pThis->m28_state = 0;
+        return;
+    }
+    if ((quadrant != 1) && (quadrant != 3))
+        return;
+
+    if (formationCheckEntityFlag(&pThis->mE0_entityGroup, (quadrant == 1) ? 10 : 9) == 1)
+    {
+        pThis->mCC_attackType = (quadrant == 1) ? 4 : 3;
+        pThis->mCD_displayMode = 1;
+        pThis->mD0_attackNameIndex = 5;
+        pThis->mCE_attackDuration = 0x57;
+        pThis->mD4_attackFlag = 0;
+        battleEngine_FlagQuadrantBitForAttack(shiftLeft32(1, gBattleManager->m10_battleOverlay->m4_battleEngine->m22C_dragonCurrentQuadrant));
+    }
+    battleEngine_PlayAttackCamera(((randomNumber() & 1) == 0) ? 7 : 3);
+    pThis->m28_state = 2;
+}
+
 // 06054728 - state 0: battle intro sequence for main body
 static void BTL_A7_2_formationState0(sBTL_A7_2_FormationTask* pThis)
 {
@@ -266,7 +490,7 @@ static void BTL_A7_2_formationState1(sBTL_A7_2_FormationTask* pThis)
         pThis->m28_state = 0;
         s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
         pEngine->m3CC->m8 = 0;
-        *(s16*)pEngine->m3CC = 0;
+        pEngine->m3CC->m0 = 0;
         formationCreateTransitionTask(pThis, g_BTL_A7_2->getSaturnPtr(0x060a4688));
         playBattleSoundEffect(0x6C);
     }
@@ -279,7 +503,7 @@ static void BTL_A7_2_formationState1(sBTL_A7_2_FormationTask* pThis)
 
 // 0605486E - state 2: main body solo phase
 // 060556e4
-static s32 BTL_A7_2_mainBodyIntroSequence(sBTL_A7_2_FormationTask* pThis)
+static s32 BTL_A7_2_mainBodyIntroSequence(sBTL_A7_2_FormationTask* pThis, sSaturnPtr introData)
 {
     s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
 
@@ -292,10 +516,8 @@ static s32 BTL_A7_2_mainBodyIntroSequence(sBTL_A7_2_FormationTask* pThis)
             pThis->mC0_position2 = pThis->m2C_posBlock.m0_position;
             pThis->mC0_position2.m4_Y += 0x28000;
             pThis->mC0_position2.m8_Z -= 0x64000;
-            pThis->mA8_position.m0_X = *(s32*)(gBattleManager->m10_battleOverlay->m18_dragon + 8);
-            pThis->mA8_position.m4_Y = *(s32*)(gBattleManager->m10_battleOverlay->m18_dragon + 0xC);
-            pThis->mA8_position.m8_Z = *(s32*)(gBattleManager->m10_battleOverlay->m18_dragon + 0x10);
-            formationInitSub(pThis);
+            pThis->mA8_position = gBattleManager->m10_battleOverlay->m18_dragon->m8_position;
+            formationEnableAttackCamera(pThis);
             formationTriggerAttack(&pThis->mE0_entityGroup, 0xF);
             pThis->m185_stateStep++;
         }
@@ -303,7 +525,7 @@ static s32 BTL_A7_2_mainBodyIntroSequence(sBTL_A7_2_FormationTask* pThis)
     case 1:
         if (pEngine->m188_flags.m2000)
         {
-            pThis->m188_introTask = formationCreateIntroEffect(pThis, g_BTL_A7_2->getSaturnPtr(0x060a4770));
+            pThis->m188_introTask = formationCreateIntroEffect(pThis, introData);
             pThis->m185_stateStep++;
         }
         break;
@@ -311,7 +533,7 @@ static s32 BTL_A7_2_mainBodyIntroSequence(sBTL_A7_2_FormationTask* pThis)
         if (pThis->m188_introTask == nullptr || (pThis->m188_introTask->getTask()->m14_flags & TASK_FLAGS_FINISHED))
         {
             pThis->mE0_entityGroup.m8_dataTable = g_BTL_A7_2->getSaturnPtr(0x060a4640);
-            pThis->mD8_updateCallback = (formationUpdateCallback)&BTL_A7_2_handleEnemyTurn; // 06054f30 - a different callback for this phase
+            pThis->mD8_updateCallback = &BTL_A7_2_handleFlagshipTurn;
             pThis->m185_stateStep++;
         }
         break;
@@ -334,7 +556,7 @@ static s32 BTL_A7_2_mainBodyIntroSequence(sBTL_A7_2_FormationTask* pThis)
 // 0605486E - state 2: main body solo phase
 static void BTL_A7_2_formationState2(sBTL_A7_2_FormationTask* pThis)
 {
-    s32 result = BTL_A7_2_mainBodyIntroSequence(pThis);
+    s32 result = BTL_A7_2_mainBodyIntroSequence(pThis, g_BTL_A7_2->getSaturnPtr(0x060a4770));
     if (result == 1)
     {
         pThis->m184_updateState++;
@@ -354,11 +576,162 @@ static void BTL_A7_2_formationState3(sBTL_A7_2_FormationTask* pThis)
         pThis->m28_state = 0;
         s_battleEngine* pEngine = gBattleManager->m10_battleOverlay->m4_battleEngine;
         pEngine->m3CC->m8 = 0;
-        *(s16*)pEngine->m3CC = 0;
+        pEngine->m3CC->m0 = 0;
         pEngine->m3CC->m2 = 0;
         pEngine->m3CC->m4 = 0;
     }
     formationSubStateMachine(pThis, &pThis->mE0_entityGroup);
+}
+
+// 060555d2
+static s32 BTL_A7_2_phaseSequence(sBTL_A7_2_FormationTask* pThis, sSaturnPtr introData)
+{
+    s32 result = 0;
+    switch (pThis->m185_stateStep)
+    {
+    case 0:
+        if (battleEngine_isBattleIntroFinished())
+        {
+            battleEngine_SetBattleMode(eBattleModes::m7);
+            battleEngine_setupAttackCamera(&pThis->m2C_posBlock.m0_position, 0x78000, 0);
+            pThis->m185_stateStep++;
+        }
+        break;
+    case 1:
+        if (gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m2000)
+        {
+            pThis->m188_introTask = formationCreateIntroEffect(pThis, introData);
+            pThis->m185_stateStep++;
+        }
+        break;
+    case 2:
+        if (pThis->m188_introTask == nullptr || (pThis->m188_introTask->getTask()->m14_flags & TASK_FLAGS_FINISHED))
+        {
+            pThis->m185_stateStep++;
+        }
+        break;
+    case 3:
+        pThis->m185_stateStep++;
+        gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m100_attackAnimationFinished = 1;
+        break;
+    case 4:
+        if (battleEngine_isPlayerTurnActive() == 0)
+        {
+            battleEngine_restoreCameraDefault();
+            result = 1;
+            pThis->m185_stateStep = 0;
+        }
+        break;
+    }
+    return result;
+}
+
+// 060548a6 - state 4: flagship destroyed
+static void BTL_A7_2_formationState4(sBTL_A7_2_FormationTask* pThis)
+{
+    if (BTL_A7_2_phaseSequence(pThis, g_BTL_A7_2->getSaturnPtr(0x060a4794)) == 1)
+    {
+        formationTriggerAttack(&pThis->mE0_entityGroup, 1);
+        pThis->getTask()->markFinished();
+    }
+}
+
+// 060548d2 - state 5: switch to the alternate flagship form
+static void BTL_A7_2_formationState5(sBTL_A7_2_FormationTask* pThis)
+{
+    switch (pThis->m185_stateStep)
+    {
+    case 0:
+        if (battleEngine_isBattleIntroFinished())
+        {
+            battleEngine_SetBattleMode(eBattleModes::m7);
+            battleEngine_setupAttackCamera(&pThis->m2C_posBlock.m0_position, 0x78000, 0);
+            pThis->m185_stateStep++;
+        }
+        break;
+    case 1:
+        if (gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m2000)
+        {
+            pThis->m188_introTask = formationCreateIntroEffect(pThis, g_BTL_A7_2->getSaturnPtr(0x060a47b8));
+            pThis->m185_stateStep++;
+        }
+        break;
+    case 2:
+        if (pThis->m188_introTask == nullptr || (pThis->m188_introTask->getTask()->m14_flags & TASK_FLAGS_FINISHED))
+        {
+            pThis->m185_stateStep++;
+            pThis->mE0_entityGroup.m8_dataTable = g_BTL_A7_2->getSaturnPtr(0x060a464c);
+            formationCreateTransitionTask(pThis, g_BTL_A7_2->getSaturnPtr(0x060a46c0));
+        }
+        break;
+    case 3:
+        if (pThis->m20++ > 0xB4)
+        {
+            pThis->m20 = 0;
+            pThis->m185_stateStep++;
+            gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m100_attackAnimationFinished = 1;
+        }
+        break;
+    case 4:
+        if (battleEngine_isPlayerTurnActive() == 0)
+        {
+            battleEngine_restoreCameraDefault();
+            pThis->m185_stateStep = 0;
+            pThis->mD8_updateCallback = &BTL_A7_2_handleFlagshipTurnAlt;
+            pThis->m28_state = 0;
+            pThis->m184_updateState = 3;
+        }
+        break;
+    }
+}
+
+// 06054a1e - state 6: switch back to the main flagship form
+static void BTL_A7_2_formationState6(sBTL_A7_2_FormationTask* pThis)
+{
+    switch (pThis->m185_stateStep)
+    {
+    case 0:
+        if (battleEngine_isBattleIntroFinished())
+        {
+            battleEngine_SetBattleMode(eBattleModes::m7);
+            battleEngine_setupAttackCamera(&pThis->m2C_posBlock.m0_position, 0x78000, 0);
+            pThis->m185_stateStep++;
+        }
+        break;
+    case 1:
+        if (gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m2000)
+        {
+            pThis->m188_introTask = formationCreateIntroEffect(pThis, g_BTL_A7_2->getSaturnPtr(0x060a47e8));
+            pThis->m185_stateStep++;
+        }
+        break;
+    case 2:
+        if (pThis->m188_introTask == nullptr || (pThis->m188_introTask->getTask()->m14_flags & TASK_FLAGS_FINISHED))
+        {
+            pThis->m185_stateStep++;
+            pThis->mE0_entityGroup.m8_dataTable = g_BTL_A7_2->getSaturnPtr(0x060a4640);
+            formationCreateTransitionTask(pThis, g_BTL_A7_2->getSaturnPtr(0x060a4688));
+        }
+        break;
+    case 3:
+        if (pThis->m20++ > 0xB4)
+        {
+            pThis->m20 = 0;
+            pThis->m185_stateStep++;
+            gBattleManager->m10_battleOverlay->m4_battleEngine->m188_flags.m100_attackAnimationFinished = 1;
+        }
+        break;
+    case 4:
+        if (battleEngine_isPlayerTurnActive() == 0)
+        {
+            battleEngine_restoreCameraDefault();
+            pThis->m185_stateStep = 0;
+            pThis->mD8_updateCallback = &BTL_A7_2_handleFlagshipTurn;
+            pThis->m28_state = 0;
+            pThis->m184_updateState = 3;
+        }
+        break;
+    }
 }
 
 typedef void (*formationStateFunc)(sBTL_A7_2_FormationTask*);
@@ -367,6 +740,9 @@ static const formationStateFunc stateTable[] = {
     &BTL_A7_2_formationState1,
     &BTL_A7_2_formationState2,
     &BTL_A7_2_formationState3,
+    &BTL_A7_2_formationState4,
+    &BTL_A7_2_formationState5,
+    &BTL_A7_2_formationState6,
 };
 
 // 0605462C
